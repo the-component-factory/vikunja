@@ -231,7 +231,7 @@ wheels = [
 
 [[package]]
 name = "aiovikunja"
-version = "1.3.0"
+version = "1.3.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -241,9 +241,9 @@ dependencies = [
     { name = "orjson" },
     { name = "yarl" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/77/bd/16d7ea19684e991ef50ba78fb9cd553c9a06a4bef5c79983d0b6e27a3dd7/aiovikunja-1.3.0.tar.gz", hash = "sha256:fdc6d322ca3043a1413127004912aafe8ad2edb378de2cee250028fc6fe371e4", size = 11079, upload-time = "2026-12-08T17:21:45.843Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/61/7b/b4bf148e33d1a1a4971c8b8793ea456f1a72a8738e941114ba42f2e8cfb3/aiovikunja-1.3.1.tar.gz", hash = "sha256:0918b10079ad458169389e299b222829ec67c5ea34bde29eb3dce1bf09fd84ee", size = 11225, upload-time = "2026-12-08T17:48:21.601Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d4/85/38f64887f3e83c0c21d231301bc46f82cea908dd70d85444db5f84b20ebd/aiovikunja-1.3.0-py3-none-any.whl", hash = "sha256:db7927fa478352f6bbbb4aebbce8451e9b4bf36c362a3b047749dc3e5d5e7b8a", size = 11959, upload-time = "2026-12-08T17:21:44.838Z" },
+    { url = "https://files.pythonhosted.org/packages/e7/2e/02c817ff38e565fd0bae274f47040ed2e609f706f6a46624737edba5488d/aiovikunja-1.3.1-py3-none-any.whl", hash = "sha256:723add972a1bfd708b236ed622d254f9b0b8421ad9ed9b881da77ccd8a25e0ec", size = 12135, upload-time = "2026-12-08T17:48:20.488Z" },
 ]
 
 [[package]]
@@ -3253,7 +3253,7 @@ dev = [
 [package.metadata.requires-dev]
 dev = [
     { name = "aiohasupervisor", specifier = "==0.11.0" },
-    { name = "aiovikunja", specifier = "==1.3.0" },
+    { name = "aiovikunja", specifier = "==1.3.1" },
     { name = "av", specifier = "==19.0.2" },
     { name = "gazetteer-matcher", specifier = "==1.1.0" },
     { name = "ha-ffmpeg", specifier = "==3.2.2" },
