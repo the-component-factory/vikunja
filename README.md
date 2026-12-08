@@ -6,8 +6,8 @@ A Home Assistant custom integration for [Vikunja](https://vikunja.io), the open-
 
 Home Assistant adds a service device for each Vikunja account and a todo list for each project of the account. A todo list shows the open tasks of the project and the tasks that were done in the last 7 days. You can:
 
-- Add a task, with a due date and time and a description.
-- Rename a task, and change its due date and time and its description.
+- Add a task, with a due date (with or without a time) and a description.
+- Rename a task, and change its due date and its description.
 - Mark a task as done, or as not done again.
 - Drag a task to another place in the list. The todo list has the order of the first list view of the project in Vikunja.
 - Delete a task. Vikunja moves the task to its trash, and deletes it after 30 days.
@@ -103,8 +103,8 @@ automation:
 
 - The todo lists show the tasks that were done in the last 7 days. Older done tasks stay in Vikunja.
 - Vikunja keeps a task order for each view. The integration reads and changes the order of the first list view of each project. To read the order, it sends one request for each project at each poll.
-- Vikunja stores a due date with a time. Home Assistant asks for a date and a time.
-- Vikunja stores descriptions as HTML. Home Assistant shows the HTML that Vikunja sends, and sends a description that you enter as plain text.
+- Vikunja always stores a due date with a time. A due date without a time becomes midnight in the time zone of Home Assistant. A task that is due at exactly midnight shows as a due date without a time.
+- Vikunja stores descriptions as HTML. Home Assistant shows them as Markdown, and converts your Markdown to HTML. Checklists in a description become plain lists. Home Assistant sends the description only when you change it, so other changes keep the original HTML.
 - The integration does not show saved filters and the **Favorites** project. These show tasks of other projects, which have their own todo lists.
 - The integration does not change labels, priorities, reminders, assignees or repeats. A change from Home Assistant keeps them.
 - Vikunja has no unique ID. The integration identifies an account by its URL and its user. If you add the same account with two different URLs, Home Assistant adds it twice.

@@ -9,6 +9,7 @@ from aiovikunja import VikunjaError
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.todo import (
     ATTR_DESCRIPTION,
+    ATTR_DUE_DATE,
     ATTR_DUE_DATETIME,
     ATTR_ITEM,
     ATTR_RENAME,
@@ -86,7 +87,7 @@ async def test_create_item(
         {
             ATTR_ITEM: "Buy milk",
             ATTR_DUE_DATETIME: "2026-12-10T18:00:00",
-            ATTR_DESCRIPTION: "Full fat",
+            ATTR_DESCRIPTION: "Full *fat*",
         },
         target={ATTR_ENTITY_ID: GROCERIES},
         blocking=True,
@@ -94,8 +95,30 @@ async def test_create_item(
     mock_vikunja_client.create_task.assert_called_once_with(
         2,
         "Buy milk",
-        description="Full fat",
+        description="<p>Full <em>fat</em></p>",
         due_date=datetime(2026, 12, 10, 18, tzinfo=dt_util.get_default_time_zone()),
+    )
+
+
+async def test_create_item_due_date(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+) -> None:
+    """Test that a due date without a time becomes midnight."""
+    await setup_integration(hass, mock_config_entry)
+    await hass.services.async_call(
+        TODO_DOMAIN,
+        TodoServices.ADD_ITEM,
+        {ATTR_ITEM: "Buy milk", ATTR_DUE_DATE: "2026-12-10"},
+        target={ATTR_ENTITY_ID: GROCERIES},
+        blocking=True,
+    )
+    mock_vikunja_client.create_task.assert_called_once_with(
+        2,
+        "Buy milk",
+        description=None,
+        due_date=datetime(2026, 12, 10, tzinfo=dt_util.get_default_time_zone()),
     )
 
 
@@ -123,32 +146,45 @@ async def test_create_item_title_only(
     [
         pytest.param(
             {ATTR_STATUS: "completed"},
-            {
-                "title": "Water all plants",
-                "description": "<p>Kitchen</p>",
-                "done": True,
-                "due_date": datetime.fromisoformat("2026-12-11T09:00:00+01:00"),
-            },
+            {"title": "Water all plants", "done": True},
             id="complete",
         ),
         pytest.param(
-            {ATTR_RENAME: "Water the plants", ATTR_DUE_DATETIME: None},
-            {
-                "title": "Water the plants",
-                "description": "<p>Kitchen</p>",
-                "done": False,
-                "due_date": None,
-            },
+            {ATTR_RENAME: "Water the plants", ATTR_DUE_DATE: None},
+            {"title": "Water the plants", "done": False, "due_date": None},
             id="rename_and_clear_due",
         ),
         pytest.param(
-            {ATTR_DESCRIPTION: None},
+            {ATTR_DUE_DATE: "2026-12-12"},
             {
                 "title": "Water all plants",
-                "description": "",
                 "done": False,
-                "due_date": datetime.fromisoformat("2026-12-11T09:00:00+01:00"),
+                # Naive times are in the time zone of Home Assistant.
+                "due_date": datetime(2026, 12, 12),  # noqa: DTZ001
             },
+            id="due_date",
+        ),
+        pytest.param(
+            {ATTR_DUE_DATETIME: "2026-12-12T18:30:00"},
+            {
+                "title": "Water all plants",
+                "done": False,
+                "due_date": datetime(2026, 12, 12, 18, 30),  # noqa: DTZ001
+            },
+            id="due_datetime",
+        ),
+        pytest.param(
+            {ATTR_DESCRIPTION: "Kitchen and **garden**"},
+            {
+                "title": "Water all plants",
+                "done": False,
+                "description": "<p>Kitchen and <strong>garden</strong></p>",
+            },
+            id="description",
+        ),
+        pytest.param(
+            {ATTR_DESCRIPTION: None},
+            {"title": "Water all plants", "done": False, "description": ""},
             id="clear_description",
         ),
     ],
@@ -161,6 +197,8 @@ async def test_update_item(
     expected: dict[str, Any],
 ) -> None:
     """Test changing a task."""
+    if isinstance(due := expected.get("due_date"), datetime):
+        expected["due_date"] = due.replace(tzinfo=dt_util.get_default_time_zone())
     await setup_integration(hass, mock_config_entry)
     await hass.services.async_call(
         TODO_DOMAIN,
@@ -187,7 +225,7 @@ async def test_uncomplete_item(
         blocking=True,
     )
     mock_vikunja_client.update_task.assert_called_once_with(
-        1, title="Buy milk", description="", done=False, due_date=None
+        1, title="Buy milk", done=False
     )
 
 
