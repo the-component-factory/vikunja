@@ -235,9 +235,7 @@ async def test_move_item(
     await client.send_json_auto_id(message)
     response = await client.receive_json()
     assert response["success"]
-    mock_vikunja_client.set_task_position.assert_called_once_with(
-        int(uid), 1, position
-    )
+    mock_vikunja_client.set_task_position.assert_called_once_with(int(uid), 1, position)
 
 
 @pytest.mark.parametrize("change", ["no_list_view", "vikunja_error"])
