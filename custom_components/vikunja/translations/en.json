@@ -120,12 +120,19 @@
         "urgent": "Urgent",
         "do_now": "Do now"
       }
+    },
+    "repeat_mode": {
+      "options": {
+        "from_due_date": "From the due date",
+        "monthly": "Monthly",
+        "from_completion": "From the completion date"
+      }
     }
   },
   "services": {
     "create_task": {
       "name": "Create task",
-      "description": "Creates a task in a Vikunja project, with a priority, labels and reminders.",
+      "description": "Creates a task in a Vikunja project, with a priority, labels, reminders and repeats.",
       "fields": {
         "item": {
           "name": "Title",
@@ -154,16 +161,24 @@
         "reminders": {
           "name": "Reminders",
           "description": "The dates and times at which Vikunja reminds you of the task."
+        },
+        "repeat_interval": {
+          "name": "Repeat interval",
+          "description": "The time after which the task comes back when it is done. Zero stops the repeats."
+        },
+        "repeat_mode": {
+          "name": "Repeat mode",
+          "description": "How the dates of the task move when it is done: by the interval from the due date, by one month, or by the interval from the moment that you complete it."
         }
       }
     },
     "get_tasks": {
       "name": "Get tasks",
-      "description": "Returns the tasks of Vikunja todo lists, with their priority, labels and reminders."
+      "description": "Returns the tasks of Vikunja todo lists, with their priority, labels, reminders and repeats."
     },
     "update_task": {
       "name": "Update task",
-      "description": "Changes the priority, the labels or the reminders of a Vikunja task.",
+      "description": "Changes the priority, the labels, the reminders or the repeats of a Vikunja task.",
       "fields": {
         "item": {
           "name": "Task",
@@ -180,6 +195,14 @@
         "reminders": {
           "name": "Reminders",
           "description": "All dates and times at which Vikunja reminds you of the task. An empty list removes all reminders."
+        },
+        "repeat_interval": {
+          "name": "Repeat interval",
+          "description": "The time after which the task comes back when it is done. Zero stops the repeats."
+        },
+        "repeat_mode": {
+          "name": "Repeat mode",
+          "description": "How the dates of the task move when it is done: by the interval from the due date, by one month, or by the interval from the moment that you complete it."
         }
       }
     }

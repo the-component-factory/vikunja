@@ -2,7 +2,7 @@
 
 from enum import StrEnum
 
-from aiovikunja import TaskPriority
+from aiovikunja import RepeatMode, TaskPriority
 from homeassistant.components.todo import DOMAIN as TODO_DOMAIN
 from homeassistant.core import HomeAssistant, SupportsResponse, callback
 from homeassistant.helpers import config_validation as cv, service
@@ -30,6 +30,8 @@ class VikunjaServiceArgument(StrEnum):
     LABELS = "labels"
     PRIORITY = "priority"
     REMINDERS = "reminders"
+    REPEAT_INTERVAL = "repeat_interval"
+    REPEAT_MODE = "repeat_mode"
 
 
 PRIORITIES = {
@@ -38,6 +40,12 @@ PRIORITIES = {
     "high": TaskPriority.HIGH,
     "urgent": TaskPriority.URGENT,
     "do_now": TaskPriority.DO_NOW,
+}
+
+REPEAT_MODES = {
+    "from_due_date": RepeatMode.DEFAULT,
+    "monthly": RepeatMode.MONTHLY,
+    "from_completion": RepeatMode.FROM_CURRENT_DATE,
 }
 
 ITEM_FIELD = {
@@ -58,6 +66,11 @@ TASK_FIELDS = {
     ),
     probatio.Optional(VikunjaServiceArgument.REMINDERS): probatio.All(
         probatio.EnsureList(), [probatio.All(cv.datetime, dt_util.as_local)]
+    ),
+    # Zero stops the repeats.
+    probatio.Optional(VikunjaServiceArgument.REPEAT_INTERVAL): cv.positive_time_period,
+    probatio.Optional(VikunjaServiceArgument.REPEAT_MODE): probatio.All(
+        probatio.In(REPEAT_MODES), REPEAT_MODES.get
     ),
 }
 
@@ -90,6 +103,8 @@ SERVICE_UPDATE_TASK_SCHEMA = probatio.All(
         VikunjaServiceArgument.PRIORITY.value,
         VikunjaServiceArgument.LABELS.value,
         VikunjaServiceArgument.REMINDERS.value,
+        VikunjaServiceArgument.REPEAT_INTERVAL.value,
+        VikunjaServiceArgument.REPEAT_MODE.value,
     ),
 )
 

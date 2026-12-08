@@ -1,9 +1,9 @@
 """Tests for the Vikunja actions."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from unittest.mock import AsyncMock
 
-from aiovikunja import Label, Task, TaskPriority, VikunjaError
+from aiovikunja import Label, RepeatMode, Task, TaskPriority, VikunjaError
 from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -53,6 +53,8 @@ async def test_create_task(
             "priority": "do_now",
             "labels": ["home", "Urgent"],
             "reminders": ["2026-12-10T09:00:00"],
+            "repeat_interval": {"days": 14},
+            "repeat_mode": "from_completion",
         },
         target={ATTR_ENTITY_ID: GROCERIES},
         blocking=True,
@@ -65,6 +67,8 @@ async def test_create_task(
         due_date=datetime(2026, 12, 10, 18, tzinfo=time_zone),
         priority=TaskPriority.DO_NOW,
         reminders=[datetime(2026, 12, 10, 9, tzinfo=time_zone)],
+        repeat_after=timedelta(days=14),
+        repeat_mode=RepeatMode.FROM_CURRENT_DATE,
     )
     mock_vikunja_client.create_label.assert_called_once_with("Urgent")
     assert [
@@ -95,6 +99,8 @@ async def test_create_task_due_date(
         due_date=datetime(2026, 12, 10, tzinfo=dt_util.get_default_time_zone()),
         priority=None,
         reminders=None,
+        repeat_after=None,
+        repeat_mode=None,
     )
     mock_vikunja_client.get_labels.assert_not_called()
 
@@ -182,6 +188,8 @@ async def test_update_task(
             "priority": "high",
             "labels": ["home", "Urgent"],
             "reminders": ["2026-12-10T09:00:00"],
+            "repeat_interval": "00:00:00",
+            "repeat_mode": "monthly",
         },
         target={ATTR_ENTITY_ID: INBOX},
         blocking=True,
@@ -190,6 +198,8 @@ async def test_update_task(
         2,
         priority=TaskPriority.HIGH,
         reminders=[datetime(2026, 12, 10, 9, tzinfo=dt_util.get_default_time_zone())],
+        repeat_after=timedelta(0),
+        repeat_mode=RepeatMode.MONTHLY,
     )
     mock_vikunja_client.set_task_labels.assert_called_once_with(2, [5, 6])
 

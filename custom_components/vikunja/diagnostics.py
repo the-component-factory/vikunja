@@ -1,6 +1,5 @@
 """Diagnostics support for the Vikunja integration."""
 
-from dataclasses import asdict
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
@@ -9,7 +8,15 @@ from homeassistant.core import HomeAssistant
 
 from .coordinator import VikunjaConfigEntry
 
-TO_REDACT = {CONF_API_TOKEN, CONF_URL, CONF_WEBHOOK_ID, "description", "title"}
+TO_REDACT = {
+    CONF_API_TOKEN,
+    CONF_URL,
+    CONF_WEBHOOK_ID,
+    "description",
+    "name",
+    "title",
+    "username",
+}
 
 
 async def async_get_config_entry_diagnostics(
@@ -24,8 +31,8 @@ async def async_get_config_entry_diagnostics(
         "projects": [
             async_redact_data(
                 {
-                    "project": asdict(data.project),
-                    "tasks": [asdict(task) for task in data.tasks.values()],
+                    "project": data.project.to_dict(),
+                    "tasks": [task.to_dict() for task in data.tasks.values()],
                 },
                 TO_REDACT,
             )
