@@ -11,6 +11,7 @@ from aiovikunja import (
     VikunjaAuthenticationError,
     VikunjaClient,
     VikunjaError,
+    VikunjaNotFoundError,
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -107,11 +108,13 @@ class VikunjaCoordinator(DataUpdateCoordinator[dict[int, ProjectData]]):
                 project_tasks[task.project_id].append(task)
         data = {}
         for project in projects:
-            positions = {task.id: task.position for task in view_tasks[project.id]}
+            if (project_view_tasks := view_tasks[project.id]) is None:
+                continue
+            positions = {task.id: task.position for task in project_view_tasks}
             if project.is_pseudo_project:
                 # A saved filter or the favorites show the tasks of other
                 # projects, which only the view of the filter has.
-                ordered = view_tasks[project.id]
+                ordered = project_view_tasks
             else:
                 ordered = sorted(
                     project_tasks[project.id],
@@ -128,11 +131,18 @@ class VikunjaCoordinator(DataUpdateCoordinator[dict[int, ProjectData]]):
             )
         return data
 
-    async def _async_get_view_tasks(self, project: Project) -> list[Task]:
-        """Return the tasks of the list view of a project, in view order."""
+    async def _async_get_view_tasks(self, project: Project) -> list[Task] | None:
+        """Return the tasks of the list view of a project, in view order.
+
+        Return None if the project is gone.
+        """
         if (view := project.list_view) is None:
             return []
-        return await self.client.get_view_tasks(project.id, view.id)
+        try:
+            return await self.client.get_view_tasks(project.id, view.id)
+        except VikunjaNotFoundError:
+            # The project was deleted after the project list was fetched.
+            return None
 
 
 class VikunjaNotificationCoordinator(DataUpdateCoordinator[list[Notification]]):
