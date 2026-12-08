@@ -6,6 +6,7 @@
       'url': '**REDACTED**',
       'user_id': 1,
       'verify_ssl': True,
+      'webhook_id': '**REDACTED**',
     }),
     'projects': list([
       dict({

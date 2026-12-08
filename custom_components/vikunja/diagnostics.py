@@ -4,12 +4,12 @@ from dataclasses import asdict
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
-from homeassistant.const import CONF_API_TOKEN, CONF_URL
+from homeassistant.const import CONF_API_TOKEN, CONF_URL, CONF_WEBHOOK_ID
 from homeassistant.core import HomeAssistant
 
 from .coordinator import VikunjaConfigEntry
 
-TO_REDACT = {CONF_API_TOKEN, CONF_URL, "description", "title"}
+TO_REDACT = {CONF_API_TOKEN, CONF_URL, CONF_WEBHOOK_ID, "description", "title"}
 
 
 async def async_get_config_entry_diagnostics(

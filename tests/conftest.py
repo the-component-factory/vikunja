@@ -6,13 +6,19 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 from aiovikunja import Info, Project, Task, User
-from homeassistant.const import CONF_API_TOKEN, CONF_URL, CONF_VERIFY_SSL
+from homeassistant.const import (
+    CONF_API_TOKEN,
+    CONF_URL,
+    CONF_VERIFY_SSL,
+    CONF_WEBHOOK_ID,
+)
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.vikunja.const import CONF_USER_ID, DOMAIN
 
 URL = "http://192.168.1.2:3456"
+WEBHOOK_ID = "0123456789abcdef"
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
@@ -65,10 +71,12 @@ def mock_config_entry() -> MockConfigEntry:
         domain=DOMAIN,
         title="John",
         entry_id="01JVIKUNJA00000000000000000",
+        minor_version=2,
         data={
             CONF_URL: URL,
             CONF_API_TOKEN: "tk_my-api-token",
             CONF_VERIFY_SSL: True,
             CONF_USER_ID: 1,
+            CONF_WEBHOOK_ID: WEBHOOK_ID,
         },
     )
