@@ -62,16 +62,14 @@ rules:
     comment: Each config entry has one service device. Projects are entities, which the integration adds and removes.
   entity-category:
     status: exempt
-    comment: The todo, calendar and event entities are primary entities.
+    comment: All entities are primary entities. The sensors show the main state of the account.
   entity-device-class:
     status: exempt
-    comment: Todo, calendar and event entities have no device class.
+    comment: Todo, calendar and event entities have no device class. No sensor device class fits a number of tasks.
   entity-disabled-by-default:
     status: exempt
-    comment: Each entity is a project that the user made.
-  entity-translations:
-    status: exempt
-    comment: The entities use the title of the project as their name.
+    comment: Each project entity is a project that the user made. The sensors show the main state of the account.
+  entity-translations: done
   exception-translations: done
   icon-translations: done
   reconfiguration-flow: done
