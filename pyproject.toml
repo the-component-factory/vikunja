@@ -1,0 +1,80 @@
+[project]
+name = "vikunja"
+version = "0.0.0"
+description = "Home Assistant custom integration for Vikunja, the self-hosted to-do app."
+requires-python = ">=3.14.2"
+
+[dependency-groups]
+dev = [
+    "aiovikunja==1.0.0",
+    "mypy==2.4.1",
+    "pytest-cov==7.1.0",
+    "pytest-homeassistant==2026.12.0",
+    "ruff==0.17.6",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+# Let Home Assistant install its httpx alias before respx is imported.
+addopts = "-p no:respx --cov=custom_components.vikunja --cov-report=term-missing"
+pythonpath = ["."]
+
+[tool.mypy]
+python_version = "3.14"
+files = ["custom_components/vikunja"]
+strict = true
+# Extra checks that Home Assistant core enables for strictly typed modules.
+local_partial_types = true
+strict_bytes = true
+warn_unreachable = true
+enable_error_code = [
+  "ignore-without-code",
+  "redundant-self",
+  "truthy-iterable",
+]
+
+[tool.ruff]
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+  "ANN401", # Opinioated warning on disallowing dynamically typed expressions
+  "ARG001", # Home Assistant platform setup functions have a fixed signature
+  "ARG002", # Home Assistant entity methods have a fixed signature
+  "COM812", # Conflicts with other rules
+  "CPY001", # This project doesn't use copyright headers
+  "D203", # Conflicts with other rules
+  "D213", # Conflicts with other rules
+  "ISC001", # Conflicts with other rules
+  "PLR2004", # Just annoying, not really useful
+  "TC001", # Home Assistant imports types at runtime
+  "TC002", # Home Assistant imports types at runtime
+  "TC003", # Home Assistant imports types at runtime
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = [
+  "S101", # Use of assert detected. As these are tests...
+  "S105", # Detection of passwords...
+  "S106", # Detection of passwords...
+  "SLF001", # Tests will access private/protected members...
+  "PLR0913", # Tests take many fixtures and parameters
+  "PLR0917", # Tests take many fixtures and parameters
+]
+
+[tool.ruff.lint.flake8-pytest-style]
+fixture-parentheses = false
+mark-parentheses = false
+
+[tool.ruff.lint.isort]
+known-first-party = ["custom_components.vikunja"]
+known-third-party = ["homeassistant"]
+force-sort-within-sections = true
+split-on-trailing-comma = false
+combine-as-imports = true

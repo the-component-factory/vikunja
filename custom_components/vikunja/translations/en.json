@@ -1,0 +1,79 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Enter the URL and an API token of Vikunja. To create an API token, open Vikunja, go to Settings > API Tokens, and create a token with these permissions: projects read_all; tasks read_all, read_one, create, update and delete; other user.",
+        "data": {
+          "url": "URL",
+          "api_token": "API token"
+        },
+        "data_description": {
+          "url": "The address of Vikunja, for example http://192.168.1.2:3456.",
+          "api_token": "An API token from the settings of Vikunja."
+        },
+        "sections": {
+          "advanced_settings": {
+            "name": "Advanced settings",
+            "data": {
+              "verify_ssl": "Verify SSL certificate"
+            },
+            "data_description": {
+              "verify_ssl": "Turn this off if Vikunja uses HTTPS with a self-signed certificate."
+            }
+          }
+        }
+      },
+      "reauth_confirm": {
+        "description": "Vikunja rejected the API token of {name}. Enter a new API token.",
+        "data": {
+          "api_token": "API token"
+        },
+        "data_description": {
+          "api_token": "An API token from the settings of Vikunja."
+        }
+      },
+      "reconfigure": {
+        "description": "Change the URL of Vikunja for {name}.",
+        "data": {
+          "url": "URL"
+        },
+        "data_description": {
+          "url": "The address of Vikunja, for example http://192.168.1.2:3456."
+        },
+        "sections": {
+          "advanced_settings": {
+            "name": "Advanced settings",
+            "data": {
+              "verify_ssl": "Verify SSL certificate"
+            },
+            "data_description": {
+              "verify_ssl": "Turn this off if Vikunja uses HTTPS with a self-signed certificate."
+            }
+          }
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect",
+      "invalid_auth": "Invalid authentication. Make sure that the API token exists, did not expire, and has the permissions that the README of the integration lists.",
+      "unknown": "Unexpected error"
+    },
+    "abort": {
+      "already_configured": "Account is already configured",
+      "reauth_successful": "Re-authentication was successful",
+      "reconfigure_successful": "Re-configuration was successful",
+      "wrong_account": "The API token belongs to another Vikunja user. Use a token of the same user."
+    }
+  },
+  "exceptions": {
+    "command_failed": {
+      "message": "An error occurred while sending the change to Vikunja."
+    },
+    "invalid_auth": {
+      "message": "Vikunja rejected the API token."
+    },
+    "update_failed": {
+      "message": "An error occurred while fetching data from Vikunja."
+    }
+  }
+}

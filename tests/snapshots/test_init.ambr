@@ -1,0 +1,31 @@
+# serializer version: 1
+# name: test_device
+  DeviceRegistryEntrySnapshot({
+    'area_id': None,
+    'config_entry_id': <ANY>,
+    'config_subentry_id': None,
+    'configuration_url': 'http://192.168.1.2:3456',
+    'connections': set({
+    }),
+    'disabled_by': None,
+    'entry_type': <DeviceEntryType.SERVICE: 'service'>,
+    'hw_version': None,
+    'id': <ANY>,
+    'identifiers': set({
+      tuple(
+        'vikunja',
+        '01JVIKUNJA00000000000000000',
+      ),
+    }),
+    'labels': set({
+    }),
+    'manufacturer': 'Vikunja',
+    'model': 'Vikunja',
+    'model_id': None,
+    'name': 'John',
+    'name_by_user': None,
+    'serial_number': None,
+    'sw_version': 'v2.8.0',
+    'via_device_id': None,
+  })
+# ---

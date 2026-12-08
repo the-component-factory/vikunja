@@ -1,0 +1,136 @@
+# Vikunja for Home Assistant
+
+A Home Assistant custom integration for [Vikunja](https://vikunja.io), the open-source, self-hostable to-do app.
+
+## Features
+
+Home Assistant adds a service device for each Vikunja account and a todo list for each project of the account. A todo list shows the open tasks of the project. You can:
+
+- Add a task, with a due date and time and a description.
+- Rename a task, and change its due date and time and its description.
+- Mark a task as done.
+- Delete a task. Vikunja moves the task to its trash, and deletes it after 30 days.
+
+The state of a todo list is the number of open tasks.
+
+The integration polls Vikunja every minute. Home Assistant adds a todo list for a new project, and removes the todo list of a project that you delete or archive. When you rename a project, the todo list gets the new name.
+
+## Installation
+
+### Marketplace
+
+1. In Home Assistant, go to **Settings** > **Marketplace**.
+2. Add `https://github.com/the-component-factory/vikunja` as a custom repository with the type **Integration**.
+3. Install **Vikunja**.
+
+### Manual
+
+Copy `custom_components/vikunja` into the `custom_components` folder of your Home Assistant configuration. Then restart Home Assistant.
+
+## Configuration
+
+The integration uses an API token of a Vikunja user. To create one:
+
+1. Open Vikunja and go to **Settings** > **API Tokens**.
+2. Create a token. Give it these permissions:
+   - **projects**: read_all.
+   - **tasks**: read_all, read_one, create, update and delete.
+   - **other**: user.
+3. Copy the token. Vikunja shows it only once.
+
+You can set an expiry date. Home Assistant asks for a new token when the token expires.
+
+Then go to **Settings** > **Devices & services** > **Add integration** and select **Vikunja**. Enter:
+
+- **URL**: the address of Vikunja, for example `http://192.168.1.2:3456`. If Vikunja runs in a subfolder, add it to the URL.
+- **API token**: the token that you created.
+- **Advanced settings** > **Verify SSL certificate**: turn this off if Vikunja uses HTTPS with a self-signed certificate.
+
+To add the projects of more users, add the integration again with a token of each user.
+
+To change the URL later, go to **Settings** > **Devices & services**, select **Vikunja**, select the three dots next to the entry, and then select **Reconfigure**.
+
+## Supported versions
+
+The integration is built for Vikunja v2. It needs API tokens, which Vikunja has since v0.22.
+
+## Use cases
+
+- Add a task with your voice, for example "Add milk to Groceries".
+- Show the open tasks of a project on a dashboard with the todo list card.
+- Create a task when something in your home needs attention, for example when the filter of the air purifier is dirty.
+- Get a notification when too many tasks are open.
+
+## Examples
+
+The entity IDs below are for an account named "John" with the projects "Inbox" and "Groceries". Your entity IDs use the names of your account and projects.
+
+### Add a task when the washing machine is done
+
+```yaml
+automation:
+  - alias: "Add a task to empty the washing machine"
+    triggers:
+      - trigger: state
+        entity_id: sensor.washing_machine_status
+        to: "finished"
+    actions:
+      - action: todo.add_item
+        target:
+          entity_id: todo.john_inbox
+        data:
+          item: "Empty the washing machine"
+          due_datetime: "{{ (now() + timedelta(hours=1)).isoformat() }}"
+```
+
+### Send a notification when the inbox gets full
+
+```yaml
+automation:
+  - alias: "Notify when the inbox has more than 10 tasks"
+    triggers:
+      - trigger: numeric_state
+        entity_id: todo.john_inbox
+        above: 10
+    actions:
+      - action: notify.notify
+        data:
+          message: "Your Vikunja inbox has {{ states('todo.john_inbox') }} open tasks."
+```
+
+## Limitations
+
+- The todo lists show only open tasks. When you mark a task as done, it leaves the list at the next poll. To mark a task as not done again, use Vikunja.
+- Vikunja stores a due date with a time. Home Assistant asks for a date and a time.
+- Vikunja stores descriptions as HTML. Home Assistant shows the HTML that Vikunja sends, and sends a description that you enter as plain text.
+- The integration does not show saved filters and the **Favorites** project. These show tasks of other projects, which have their own todo lists.
+- The integration does not change labels, priorities, reminders, assignees or repeats. A change from Home Assistant keeps them.
+- Vikunja has no unique ID. The integration identifies an account by its URL and its user. If you add the same account with two different URLs, Home Assistant adds it twice.
+
+## Troubleshooting
+
+### Failed to connect
+
+Home Assistant cannot reach Vikunja. Do these checks:
+
+1. Make sure that Vikunja runs. Open `<URL>/api/v1/info` in a browser. You must see a JSON reply with the version.
+2. Make sure that the URL includes the port, for example `3456`, and the subfolder, if you use one.
+3. If Vikunja uses HTTPS with a self-signed certificate, turn off **Verify SSL certificate** in the advanced settings.
+
+### Invalid authentication
+
+Vikunja rejected the API token. Do these checks:
+
+1. Make sure that the token still exists and did not expire.
+2. Make sure that the token has the permissions in [Configuration](#configuration).
+
+If the token stops working after setup, Home Assistant asks you for a new token. Go to **Settings** > **Devices & services** and follow the prompt on the Vikunja card. The new token must belong to the same user.
+
+## Removal
+
+1. Go to **Settings** > **Devices & services** and select **Vikunja**.
+2. Select the three dots next to the entry, and then select **Delete**.
+3. Optional: to remove the integration files, go to **Settings** > **Marketplace**, open **Vikunja**, and select **Remove**. Then restart Home Assistant.
+4. Optional: delete the API token in the settings of Vikunja.
+
+Your projects and tasks stay in Vikunja.

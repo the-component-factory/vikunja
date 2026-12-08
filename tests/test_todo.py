@@ -1,0 +1,265 @@
+"""Tests for the Vikunja todo platform."""
+
+from dataclasses import replace
+from datetime import datetime, timedelta
+from typing import Any
+from unittest.mock import AsyncMock, call
+
+from aiovikunja import VikunjaError
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.components.todo import (
+    ATTR_DESCRIPTION,
+    ATTR_DUE_DATETIME,
+    ATTR_ITEM,
+    ATTR_RENAME,
+    ATTR_STATUS,
+    DOMAIN as TODO_DOMAIN,
+    TodoServices,
+)
+from homeassistant.const import ATTR_ENTITY_ID
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+import pytest
+from pytest_homeassistant.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+    snapshot_platform,
+)
+from syrupy.assertion import SnapshotAssertion
+
+from . import setup_integration
+from .conftest import load_projects
+
+INBOX = "todo.john_inbox"
+GROCERIES = "todo.john_groceries"
+
+
+async def _poll(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    freezer.tick(timedelta(minutes=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+
+@pytest.mark.usefixtures("mock_vikunja_client")
+async def test_entities(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+    snapshot: SnapshotAssertion,
+) -> None:
+    """Test a todo entity for each project, without the saved filter."""
+    await setup_integration(hass, mock_config_entry)
+    await snapshot_platform(hass, entity_registry, snapshot, mock_config_entry.entry_id)
+
+
+@pytest.mark.usefixtures("mock_vikunja_client")
+async def test_get_items(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    snapshot: SnapshotAssertion,
+) -> None:
+    """Test the open tasks of a project."""
+    await setup_integration(hass, mock_config_entry)
+    result = await hass.services.async_call(
+        TODO_DOMAIN,
+        TodoServices.GET_ITEMS,
+        target={ATTR_ENTITY_ID: INBOX},
+        blocking=True,
+        return_response=True,
+    )
+    assert result == snapshot
+
+
+async def test_create_item(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+) -> None:
+    """Test creating a task with a due time and a description."""
+    await setup_integration(hass, mock_config_entry)
+    await hass.services.async_call(
+        TODO_DOMAIN,
+        TodoServices.ADD_ITEM,
+        {
+            ATTR_ITEM: "Buy milk",
+            ATTR_DUE_DATETIME: "2026-12-10T18:00:00",
+            ATTR_DESCRIPTION: "Full fat",
+        },
+        target={ATTR_ENTITY_ID: GROCERIES},
+        blocking=True,
+    )
+    mock_vikunja_client.create_task.assert_called_once_with(
+        2,
+        "Buy milk",
+        description="Full fat",
+        due_date=datetime(2026, 12, 10, 18, tzinfo=dt_util.get_default_time_zone()),
+    )
+
+
+async def test_create_item_title_only(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+) -> None:
+    """Test creating a task with only a title."""
+    await setup_integration(hass, mock_config_entry)
+    await hass.services.async_call(
+        TODO_DOMAIN,
+        TodoServices.ADD_ITEM,
+        {ATTR_ITEM: "Buy milk"},
+        target={ATTR_ENTITY_ID: GROCERIES},
+        blocking=True,
+    )
+    mock_vikunja_client.create_task.assert_called_once_with(
+        2, "Buy milk", description=None, due_date=None
+    )
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        pytest.param(
+            {ATTR_STATUS: "completed"},
+            {
+                "title": "Water all plants",
+                "description": "<p>Kitchen</p>",
+                "done": True,
+                "due_date": datetime.fromisoformat("2026-12-11T09:00:00+01:00"),
+            },
+            id="complete",
+        ),
+        pytest.param(
+            {ATTR_RENAME: "Water the plants", ATTR_DUE_DATETIME: None},
+            {
+                "title": "Water the plants",
+                "description": "<p>Kitchen</p>",
+                "done": False,
+                "due_date": None,
+            },
+            id="rename_and_clear_due",
+        ),
+        pytest.param(
+            {ATTR_DESCRIPTION: None},
+            {
+                "title": "Water all plants",
+                "description": "",
+                "done": False,
+                "due_date": datetime.fromisoformat("2026-12-11T09:00:00+01:00"),
+            },
+            id="clear_description",
+        ),
+    ],
+)
+async def test_update_item(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+    changes: dict[str, Any],
+    expected: dict[str, Any],
+) -> None:
+    """Test changing a task."""
+    await setup_integration(hass, mock_config_entry)
+    await hass.services.async_call(
+        TODO_DOMAIN,
+        TodoServices.UPDATE_ITEM,
+        {ATTR_ITEM: "Water all plants", **changes},
+        target={ATTR_ENTITY_ID: INBOX},
+        blocking=True,
+    )
+    mock_vikunja_client.update_task.assert_called_once_with(2, **expected)
+
+
+async def test_delete_items(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+) -> None:
+    """Test deleting tasks."""
+    await setup_integration(hass, mock_config_entry)
+    await hass.services.async_call(
+        TODO_DOMAIN,
+        TodoServices.REMOVE_ITEM,
+        {ATTR_ITEM: ["Call plumber", "Pay invoice"]},
+        target={ATTR_ENTITY_ID: INBOX},
+        blocking=True,
+    )
+    assert mock_vikunja_client.delete_task.call_args_list == [call(3), call(4)]
+
+
+@pytest.mark.parametrize(
+    ("method", "service", "data"),
+    [
+        pytest.param(
+            "create_task", TodoServices.ADD_ITEM, {ATTR_ITEM: "Buy milk"}, id="create"
+        ),
+        pytest.param(
+            "update_task",
+            TodoServices.UPDATE_ITEM,
+            {ATTR_ITEM: "Call plumber", ATTR_STATUS: "completed"},
+            id="update",
+        ),
+        pytest.param(
+            "delete_task",
+            TodoServices.REMOVE_ITEM,
+            {ATTR_ITEM: ["Call plumber"]},
+            id="delete",
+        ),
+    ],
+)
+async def test_action_errors(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+    method: str,
+    service: str,
+    data: dict[str, Any],
+) -> None:
+    """Test that a failed change raises an error."""
+    await setup_integration(hass, mock_config_entry)
+    getattr(mock_vikunja_client, method).side_effect = VikunjaError
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(
+            TODO_DOMAIN, service, data, target={ATTR_ENTITY_ID: INBOX}, blocking=True
+        )
+    assert err.value.translation_key == "command_failed"
+
+
+async def test_dynamic_projects(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+    entity_registry: er.EntityRegistry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Test that removed projects lose their entity and new projects get one."""
+    await setup_integration(hass, mock_config_entry)
+    inbox, groceries, saved_filter = load_projects()
+
+    mock_vikunja_client.get_projects.return_value = [inbox, saved_filter]
+    await _poll(hass, freezer)
+    assert hass.states.get(GROCERIES) is None
+    assert entity_registry.async_get(GROCERIES) is None
+    assert hass.states.get(INBOX).state == "3"
+
+    mock_vikunja_client.get_projects.return_value = [inbox, groceries]
+    await _poll(hass, freezer)
+    assert hass.states.get(GROCERIES).state == "1"
+
+
+async def test_project_renamed(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Test that the entity follows the title of the project."""
+    await setup_integration(hass, mock_config_entry)
+    inbox, groceries, _ = load_projects()
+    mock_vikunja_client.get_projects.return_value = [
+        inbox,
+        replace(groceries, title="Shopping"),
+    ]
+    await _poll(hass, freezer)
+    assert hass.states.get(GROCERIES).attributes["friendly_name"] == "John Shopping"

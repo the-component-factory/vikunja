@@ -1,0 +1,33 @@
+"""Diagnostics support for the Vikunja integration."""
+
+from dataclasses import asdict
+from typing import Any
+
+from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.const import CONF_API_TOKEN, CONF_URL
+from homeassistant.core import HomeAssistant
+
+from .coordinator import VikunjaConfigEntry
+
+TO_REDACT = {CONF_API_TOKEN, CONF_URL, "description", "title"}
+
+
+async def async_get_config_entry_diagnostics(
+    hass: HomeAssistant, entry: VikunjaConfigEntry
+) -> dict[str, Any]:
+    """Return diagnostics for a config entry."""
+    coordinator = entry.runtime_data
+    return {
+        "entry_data": async_redact_data(entry.data, TO_REDACT),
+        "version": coordinator.version,
+        "projects": [
+            async_redact_data(
+                {
+                    "project": asdict(data.project),
+                    "tasks": [asdict(task) for task in data.tasks.values()],
+                },
+                TO_REDACT,
+            )
+            for data in coordinator.data.values()
+        ],
+    }
