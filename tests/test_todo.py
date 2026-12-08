@@ -171,6 +171,25 @@ async def test_update_item(
     mock_vikunja_client.update_task.assert_called_once_with(2, **expected)
 
 
+async def test_uncomplete_item(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+) -> None:
+    """Test marking a recently done task as not done."""
+    await setup_integration(hass, mock_config_entry)
+    await hass.services.async_call(
+        TODO_DOMAIN,
+        TodoServices.UPDATE_ITEM,
+        {ATTR_ITEM: "Buy milk", ATTR_STATUS: "needs_action"},
+        target={ATTR_ENTITY_ID: INBOX},
+        blocking=True,
+    )
+    mock_vikunja_client.update_task.assert_called_once_with(
+        1, title="Buy milk", description="", done=False, due_date=None
+    )
+
+
 async def test_delete_items(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
