@@ -1,0 +1,155 @@
+"""Todo platform for the Vikunja integration."""
+
+from datetime import datetime
+
+from aiovikunja import Task, VikunjaError
+from homeassistant.components.todo import (
+    TodoItem,
+    TodoItemStatus,
+    TodoListEntity,
+    TodoListEntityFeature,
+)
+from homeassistant.const import CONF_URL
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
+
+from .const import DOMAIN
+from .coordinator import VikunjaConfigEntry, VikunjaCoordinator
+
+PARALLEL_UPDATES = 0
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: VikunjaConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Set up a todo list for each Vikunja project."""
+    coordinator = entry.runtime_data
+    entity_registry = er.async_get(hass)
+    known_projects: set[int] = set()
+
+    @callback
+    def _async_update_projects() -> None:
+        current = set(coordinator.data)
+        async_add_entities(
+            VikunjaTodoListEntity(coordinator, project_id)
+            for project_id in current - known_projects
+        )
+        for project_id in known_projects - current:
+            if entity_id := entity_registry.async_get_entity_id(
+                "todo", DOMAIN, f"{entry.entry_id}_{project_id}"
+            ):
+                entity_registry.async_remove(entity_id)
+        known_projects.clear()
+        known_projects.update(current)
+
+    _async_update_projects()
+    entry.async_on_unload(coordinator.async_add_listener(_async_update_projects))
+
+
+def _todo_item(task: Task) -> TodoItem:
+    return TodoItem(
+        summary=task.title,
+        uid=str(task.id),
+        status=TodoItemStatus.COMPLETED if task.done else TodoItemStatus.NEEDS_ACTION,
+        due=dt_util.as_local(task.due_date) if task.due_date else None,
+        description=task.description or None,
+    )
+
+
+class VikunjaTodoListEntity(CoordinatorEntity[VikunjaCoordinator], TodoListEntity):
+    """The open tasks of a Vikunja project."""
+
+    _attr_has_entity_name = True
+    _attr_supported_features = (
+        TodoListEntityFeature.CREATE_TODO_ITEM
+        | TodoListEntityFeature.UPDATE_TODO_ITEM
+        | TodoListEntityFeature.DELETE_TODO_ITEM
+        | TodoListEntityFeature.SET_DUE_DATETIME_ON_ITEM
+        | TodoListEntityFeature.SET_DESCRIPTION_ON_ITEM
+    )
+
+    def __init__(self, coordinator: VikunjaCoordinator, project_id: int) -> None:
+        """Initialize the entity."""
+        super().__init__(coordinator)
+        self.project_id = project_id
+        entry = coordinator.config_entry
+        self._attr_unique_id = f"{entry.entry_id}_{project_id}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name=entry.title,
+            manufacturer="Vikunja",
+            model="Vikunja",
+            sw_version=coordinator.version,
+            entry_type=DeviceEntryType.SERVICE,
+            configuration_url=entry.data[CONF_URL],
+        )
+
+    @property
+    def available(self) -> bool:
+        """Return if the project still exists."""
+        return super().available and self.project_id in self.coordinator.data
+
+    @property
+    def name(self) -> str | None:
+        """Return the title of the project, which can change in Vikunja."""
+        if project_data := self.coordinator.data.get(self.project_id):
+            return project_data.project.title
+        return None
+
+    @property
+    def todo_items(self) -> list[TodoItem] | None:
+        """Return the open tasks of the project."""
+        if project_data := self.coordinator.data.get(self.project_id):
+            return [_todo_item(task) for task in project_data.tasks.values()]
+        return None
+
+    async def async_create_todo_item(self, item: TodoItem) -> None:
+        """Create a task in the project."""
+        try:
+            await self.coordinator.client.create_task(
+                self.project_id,
+                item.summary or "",
+                description=item.description,
+                due_date=item.due if isinstance(item.due, datetime) else None,
+            )
+        except VikunjaError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="command_failed"
+            ) from err
+        await self.coordinator.async_request_refresh()
+
+    async def async_update_todo_item(self, item: TodoItem) -> None:
+        """Change a task. Home Assistant sends all fields of the item."""
+        # The service schema requires the uid of an item in this list.
+        assert item.uid is not None  # noqa: S101
+        try:
+            await self.coordinator.client.update_task(
+                int(item.uid),
+                title=item.summary or "",
+                description=item.description or "",
+                done=item.status == TodoItemStatus.COMPLETED,
+                due_date=item.due if isinstance(item.due, datetime) else None,
+            )
+        except VikunjaError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="command_failed"
+            ) from err
+        await self.coordinator.async_request_refresh()
+
+    async def async_delete_todo_items(self, uids: list[str]) -> None:
+        """Delete tasks."""
+        try:
+            for uid in uids:
+                await self.coordinator.client.delete_task(int(uid))
+        except VikunjaError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="command_failed"
+            ) from err
+        await self.coordinator.async_request_refresh()
