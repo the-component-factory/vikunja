@@ -275,3 +275,41 @@ async def test_update_task_error(
             blocking=True,
         )
     assert exc_info.value.translation_key == "command_failed"
+
+
+async def test_add_comment(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+) -> None:
+    """Test adding a comment in Markdown to a task."""
+    await setup_integration(hass, mock_config_entry)
+    await hass.services.async_call(
+        DOMAIN,
+        "add_comment",
+        {"item": "Water all plants", "comment": "Done at **14:32**"},
+        target={ATTR_ENTITY_ID: INBOX},
+        blocking=True,
+    )
+    mock_vikunja_client.add_task_comment.assert_called_once_with(
+        2, "<p>Done at <strong>14:32</strong></p>"
+    )
+
+
+async def test_add_comment_error(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+) -> None:
+    """Test an error of Vikunja."""
+    mock_vikunja_client.add_task_comment.side_effect = VikunjaError
+    await setup_integration(hass, mock_config_entry)
+    with pytest.raises(HomeAssistantError) as exc_info:
+        await hass.services.async_call(
+            DOMAIN,
+            "add_comment",
+            {"item": "2", "comment": "Done"},
+            target={ATTR_ENTITY_ID: INBOX},
+            blocking=True,
+        )
+    assert exc_info.value.translation_key == "command_failed"

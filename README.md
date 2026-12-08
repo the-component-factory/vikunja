@@ -43,6 +43,10 @@ The event has the attributes `task_id`, `identifier`, `title`, `done` and `due`.
 
 ## Actions
 
+### Add comment (`vikunja.add_comment`)
+
+Adds a comment in Markdown to a task of a Vikunja todo list. Give the ID or the title of the task. For example, an automation can note when the washing machine finished. The API token needs the **tasks_comments** permission create.
+
 ### Create task (`vikunja.create_task`)
 
 Creates a task in the project of a Vikunja todo list. It has the fields of the **To-do list: Add item** action, and also these fields:

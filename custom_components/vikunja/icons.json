@@ -15,6 +15,9 @@
     }
   },
   "services": {
+    "add_comment": {
+      "service": "mdi:comment-plus-outline"
+    },
     "create_task": {
       "service": "mdi:checkbox-marked-circle-plus-outline"
     },
