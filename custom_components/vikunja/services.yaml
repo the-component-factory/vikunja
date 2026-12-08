@@ -1,3 +1,21 @@
+add_comment:
+  target:
+    entity:
+      integration: vikunja
+      domain: todo
+  fields:
+    item:
+      required: true
+      example: "Run the washing machine"
+      selector:
+        text:
+    comment:
+      required: true
+      example: "Done at **14:32**."
+      selector:
+        text:
+          multiline: true
+
 create_task:
   target:
     entity:

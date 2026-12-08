@@ -130,6 +130,20 @@
     }
   },
   "services": {
+    "add_comment": {
+      "name": "Add comment",
+      "description": "Adds a comment to a Vikunja task.",
+      "fields": {
+        "item": {
+          "name": "Task",
+          "description": "The ID or the title of the task."
+        },
+        "comment": {
+          "name": "Comment",
+          "description": "The text of the comment, in Markdown."
+        }
+      }
+    },
     "create_task": {
       "name": "Create task",
       "description": "Creates a task in a Vikunja project, with a priority, labels, reminders and repeats.",

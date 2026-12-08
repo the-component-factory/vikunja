@@ -15,6 +15,7 @@ from .const import DOMAIN
 class VikunjaService(StrEnum):
     """Action names for Vikunja."""
 
+    ADD_COMMENT = "add_comment"
     CREATE_TASK = "create_task"
     GET_TASKS = "get_tasks"
     UPDATE_TASK = "update_task"
@@ -23,6 +24,7 @@ class VikunjaService(StrEnum):
 class VikunjaServiceArgument(StrEnum):
     """Action field names for Vikunja."""
 
+    COMMENT = "comment"
     DESCRIPTION = "description"
     DUE_DATE = "due_date"
     DUE_DATETIME = "due_datetime"
@@ -74,6 +76,15 @@ TASK_FIELDS = {
     ),
 }
 
+SERVICE_ADD_COMMENT_SCHEMA = cv.make_entity_service_schema(
+    {
+        **ITEM_FIELD,
+        probatio.Required(VikunjaServiceArgument.COMMENT): probatio.All(
+            cv.string, str.strip, probatio.NonEmpty()
+        ),
+    }
+)
+
 SERVICE_CREATE_TASK_SCHEMA = probatio.All(
     cv.make_entity_service_schema(
         {
@@ -112,6 +123,14 @@ SERVICE_UPDATE_TASK_SCHEMA = probatio.All(
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register the Vikunja actions."""
+    service.async_register_platform_entity_service(
+        hass,
+        DOMAIN,
+        VikunjaService.ADD_COMMENT,
+        entity_domain=TODO_DOMAIN,
+        schema=SERVICE_ADD_COMMENT_SCHEMA,
+        func="async_add_comment",
+    )
     service.async_register_platform_entity_service(
         hass,
         DOMAIN,

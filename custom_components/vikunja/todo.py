@@ -236,6 +236,18 @@ class VikunjaTodoListEntity(VikunjaProjectEntity, TodoListEntity):
             ) from err
         await self.coordinator.async_request_refresh()
 
+    async def async_add_comment(self, *, item: str, comment: str) -> None:
+        """Add a comment in Markdown to a task."""
+        task = self._find_task(item)
+        try:
+            await self.coordinator.client.add_task_comment(
+                task.id, markdown_to_html(comment)
+            )
+        except VikunjaError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="command_failed"
+            ) from err
+
     def _find_task(self, item: str) -> Task:
         """Return the task with this ID or title, like the todo actions do."""
         if project_data := self.project_data:
