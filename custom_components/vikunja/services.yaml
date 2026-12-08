@@ -42,6 +42,19 @@ create_task:
       selector:
         text:
           multiple: true
+    repeat_interval:
+      example: "14 days"
+      selector:
+        duration:
+          enable_day: true
+    repeat_mode:
+      selector:
+        select:
+          translation_key: repeat_mode
+          options:
+            - from_due_date
+            - monthly
+            - from_completion
 
 get_tasks:
   target:
@@ -80,3 +93,16 @@ update_task:
       selector:
         text:
           multiple: true
+    repeat_interval:
+      example: "14 days"
+      selector:
+        duration:
+          enable_day: true
+    repeat_mode:
+      selector:
+        select:
+          translation_key: repeat_mode
+          options:
+            - from_due_date
+            - monthly
+            - from_completion

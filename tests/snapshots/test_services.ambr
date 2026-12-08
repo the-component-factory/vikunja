@@ -14,6 +14,8 @@
           'priority': None,
           'reminders': list([
           ]),
+          'repeat_interval': 0,
+          'repeat_mode': None,
           'title': 'Bread',
         }),
       ]),
@@ -33,6 +35,8 @@
           'reminders': list([
             '2026-12-11T08:00:00+01:00',
           ]),
+          'repeat_interval': 604800,
+          'repeat_mode': 'from_due_date',
           'title': 'Water all plants',
         }),
         dict({
@@ -46,6 +50,8 @@
           'priority': None,
           'reminders': list([
           ]),
+          'repeat_interval': 0,
+          'repeat_mode': None,
           'title': 'Pay invoice',
         }),
         dict({
@@ -59,6 +65,8 @@
           'priority': None,
           'reminders': list([
           ]),
+          'repeat_interval': 0,
+          'repeat_mode': None,
           'title': 'Call plumber',
         }),
         dict({
@@ -72,6 +80,8 @@
           'priority': None,
           'reminders': list([
           ]),
+          'repeat_interval': 0,
+          'repeat_mode': None,
           'title': 'Buy milk',
         }),
       ]),

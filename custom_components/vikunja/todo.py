@@ -1,10 +1,11 @@
 """Todo platform for the Vikunja integration."""
 
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from aiovikunja import (
     Label,
+    RepeatMode,
     Task,
     TaskChanges,
     TaskPriority,
@@ -28,7 +29,7 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from .coordinator import VikunjaConfigEntry, VikunjaCoordinator
 from .entity import VikunjaProjectEntity, async_setup_project_entities, task_due
-from .services import PRIORITIES
+from .services import PRIORITIES, REPEAT_MODES
 
 PARALLEL_UPDATES = 0
 
@@ -38,6 +39,7 @@ POSITION_STEP = 65536.0
 PRIORITY_NAMES: dict[int, str] = {
     priority: name for name, priority in PRIORITIES.items()
 }
+REPEAT_MODE_NAMES = {mode: name for name, mode in REPEAT_MODES.items()}
 
 
 async def async_setup_entry(
@@ -87,7 +89,14 @@ def _task_response(task: Task) -> dict[str, Any]:
         "reminders": [
             dt_util.as_local(reminder).isoformat() for reminder in task.reminders
         ],
+        "repeat_interval": int(task.repeat_after.total_seconds()),
+        "repeat_mode": REPEAT_MODE_NAMES[task.repeat_mode] if _repeats(task) else None,
     }
+
+
+def _repeats(task: Task) -> bool:
+    """Return if Vikunja repeats a task when it is done."""
+    return bool(task.repeat_after) or task.repeat_mode is RepeatMode.MONTHLY
 
 
 async def _async_get_labels(client: VikunjaClient, titles: list[str]) -> list[Label]:
@@ -160,6 +169,8 @@ class VikunjaTodoListEntity(VikunjaProjectEntity, TodoListEntity):
         priority: TaskPriority | None = None,
         labels: list[str] | None = None,
         reminders: list[datetime] | None = None,
+        repeat_interval: timedelta | None = None,
+        repeat_mode: RepeatMode | None = None,
     ) -> None:
         """Create a task with the fields that the todo actions do not have."""
         client = self.coordinator.client
@@ -171,6 +182,8 @@ class VikunjaTodoListEntity(VikunjaProjectEntity, TodoListEntity):
                 due_date=_vikunja_due(due_datetime or due_date),
                 priority=priority,
                 reminders=reminders,
+                repeat_after=repeat_interval,
+                repeat_mode=repeat_mode,
             )
             if labels:
                 for label in await _async_get_labels(client, labels):
@@ -187,13 +200,15 @@ class VikunjaTodoListEntity(VikunjaProjectEntity, TodoListEntity):
         tasks = project_data.tasks.values() if project_data else []
         return {"tasks": [_task_response(task) for task in tasks]}
 
-    async def async_update_task(
+    async def async_update_task(  # noqa: PLR0913
         self,
         *,
         item: str,
         priority: TaskPriority | None = None,
         labels: list[str] | None = None,
         reminders: list[datetime] | None = None,
+        repeat_interval: timedelta | None = None,
+        repeat_mode: RepeatMode | None = None,
     ) -> None:
         """Change the fields of a task that the todo actions do not have."""
         task = self._find_task(item)
@@ -202,6 +217,10 @@ class VikunjaTodoListEntity(VikunjaProjectEntity, TodoListEntity):
             changes["priority"] = priority
         if reminders is not None:
             changes["reminders"] = reminders
+        if repeat_interval is not None:
+            changes["repeat_after"] = repeat_interval
+        if repeat_mode is not None:
+            changes["repeat_mode"] = repeat_mode
         client = self.coordinator.client
         try:
             if changes:
