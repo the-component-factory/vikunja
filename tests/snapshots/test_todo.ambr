@@ -30,7 +30,7 @@
     'platform': 'vikunja',
     'previous_unique_id': None,
     'suggested_object_id': None,
-    'supported_features': <TodoListEntityFeature: 111>,
+    'supported_features': <TodoListEntityFeature: 127>,
     'translation_key': None,
     'unique_id': '01JVIKUNJA00000000000000000_2',
     'unit_of_measurement': None,
@@ -40,7 +40,7 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'John Groceries',
-      <EntityStateAttribute.SUPPORTED_FEATURES: 'supported_features'>: <TodoListEntityFeature: 111>,
+      <EntityStateAttribute.SUPPORTED_FEATURES: 'supported_features'>: <TodoListEntityFeature: 127>,
     }),
     'context': <ANY>,
     'entity_id': 'todo.john_groceries',
@@ -81,7 +81,7 @@
     'platform': 'vikunja',
     'previous_unique_id': None,
     'suggested_object_id': None,
-    'supported_features': <TodoListEntityFeature: 111>,
+    'supported_features': <TodoListEntityFeature: 127>,
     'translation_key': None,
     'unique_id': '01JVIKUNJA00000000000000000_1',
     'unit_of_measurement': None,
@@ -91,7 +91,7 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'John Inbox',
-      <EntityStateAttribute.SUPPORTED_FEATURES: 'supported_features'>: <TodoListEntityFeature: 111>,
+      <EntityStateAttribute.SUPPORTED_FEATURES: 'supported_features'>: <TodoListEntityFeature: 127>,
     }),
     'context': <ANY>,
     'entity_id': 'todo.john_inbox',
@@ -106,8 +106,8 @@
     'todo.john_inbox': dict({
       'items': list([
         dict({
-          'description': '<p>Kitchen</p>',
-          'due': '2026-12-11T00:00:00-08:00',
+          'description': 'Kitchen',
+          'due': '2026-12-11',
           'status': 'needs_action',
           'summary': 'Water all plants',
           'uid': '2',

@@ -1,8 +1,14 @@
 """Todo platform for the Vikunja integration."""
 
-from datetime import datetime
+from datetime import date, datetime, time
 
-from aiovikunja import Task, VikunjaError
+from aiovikunja import (
+    Task,
+    TaskChanges,
+    VikunjaError,
+    html_to_markdown,
+    markdown_to_html,
+)
 from homeassistant.components.todo import (
     TodoItem,
     TodoItemStatus,
@@ -56,13 +62,32 @@ async def async_setup_entry(
     entry.async_on_unload(coordinator.async_add_listener(_async_update_projects))
 
 
+def _due(task: Task) -> date | datetime | None:
+    """Return the due date of a task for Home Assistant.
+
+    Vikunja always stores a time. A due time of midnight in the time zone of
+    Home Assistant means a due date without a time.
+    """
+    if task.due_date is None:
+        return None
+    due = dt_util.as_local(task.due_date)
+    return due.date() if due.time() == time.min else due
+
+
+def _vikunja_due(due: date | datetime | None) -> datetime | None:
+    """Return a due date from Home Assistant as a time for Vikunja."""
+    if due is None or isinstance(due, datetime):
+        return due
+    return datetime.combine(due, time.min, dt_util.get_default_time_zone())
+
+
 def _todo_item(task: Task) -> TodoItem:
     return TodoItem(
         summary=task.title,
         uid=str(task.id),
         status=TodoItemStatus.COMPLETED if task.done else TodoItemStatus.NEEDS_ACTION,
-        due=dt_util.as_local(task.due_date) if task.due_date else None,
-        description=task.description or None,
+        due=_due(task),
+        description=html_to_markdown(task.description) or None,
     )
 
 
@@ -74,6 +99,7 @@ class VikunjaTodoListEntity(CoordinatorEntity[VikunjaCoordinator], TodoListEntit
         TodoListEntityFeature.CREATE_TODO_ITEM
         | TodoListEntityFeature.UPDATE_TODO_ITEM
         | TodoListEntityFeature.DELETE_TODO_ITEM
+        | TodoListEntityFeature.SET_DUE_DATE_ON_ITEM
         | TodoListEntityFeature.SET_DUE_DATETIME_ON_ITEM
         | TodoListEntityFeature.SET_DESCRIPTION_ON_ITEM
         | TodoListEntityFeature.MOVE_TODO_ITEM
@@ -120,8 +146,10 @@ class VikunjaTodoListEntity(CoordinatorEntity[VikunjaCoordinator], TodoListEntit
             await self.coordinator.client.create_task(
                 self.project_id,
                 item.summary or "",
-                description=item.description,
-                due_date=item.due if isinstance(item.due, datetime) else None,
+                description=markdown_to_html(item.description)
+                if item.description
+                else None,
+                due_date=_vikunja_due(item.due),
             )
         except VikunjaError as err:
             raise HomeAssistantError(
@@ -133,14 +161,21 @@ class VikunjaTodoListEntity(CoordinatorEntity[VikunjaCoordinator], TodoListEntit
         """Change a task. Home Assistant sends all fields of the item."""
         # The service schema requires the uid of an item in this list.
         assert item.uid is not None  # noqa: S101
+        task = self.coordinator.data[self.project_id].tasks[int(item.uid)]
+        changes = TaskChanges(
+            title=item.summary or "",
+            done=item.status == TodoItemStatus.COMPLETED,
+        )
+        # Send the description and the due date only when they change. The
+        # conversion to Markdown and to a date can lose detail of the
+        # Vikunja value.
+        current = _todo_item(task)
+        if item.description != current.description:
+            changes["description"] = markdown_to_html(item.description or "")
+        if item.due != current.due:
+            changes["due_date"] = _vikunja_due(item.due)
         try:
-            await self.coordinator.client.update_task(
-                int(item.uid),
-                title=item.summary or "",
-                description=item.description or "",
-                done=item.status == TodoItemStatus.COMPLETED,
-                due_date=item.due if isinstance(item.due, datetime) else None,
-            )
+            await self.coordinator.client.update_task(int(item.uid), **changes)
         except VikunjaError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="command_failed"
