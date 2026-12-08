@@ -9,7 +9,7 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 from aiohttp.hdrs import METH_POST
-from aiovikunja import SIGNATURE_HEADER, Info, Project, Task, User
+from aiovikunja import SIGNATURE_HEADER, Info, Notification, Project, Task, User
 from homeassistant.components import webhook
 from homeassistant.const import (
     CONF_API_TOKEN,
@@ -71,6 +71,12 @@ def load_filter_tasks() -> list[Task]:
     return [tasks[5], tasks[2]]
 
 
+def load_notifications() -> list[Notification]:
+    """Return the notifications from the fixture, of which one is not read."""
+    items = json.loads((FIXTURES / "notifications.json").read_text())
+    return [Notification.from_dict(item) for item in items]
+
+
 def load_tasks() -> list[Task]:
     """Return the open tasks from the fixture."""
     items = json.loads((FIXTURES / "tasks.json").read_text())
@@ -113,6 +119,7 @@ def mock_vikunja_client(hass: HomeAssistant) -> Generator[AsyncMock]:
         client.get_user.return_value = User(id=1, username="john", name="John")
         client.get_projects.return_value = load_projects()
         client.get_tasks.return_value = load_tasks()
+        client.get_notifications.return_value = load_notifications()
 
         async def touch_project(project_id: int) -> None:
             await post_webhook(hass, "project.updated", {"project": {"id": project_id}})

@@ -91,6 +91,10 @@
       "tasks_due_today": {
         "name": "Tasks due today",
         "unit_of_measurement": "tasks"
+      },
+      "unread_notifications": {
+        "name": "Unread notifications",
+        "unit_of_measurement": "notifications"
       }
     }
   },
