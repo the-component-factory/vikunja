@@ -59,6 +59,10 @@ Creates a task in the project of a Vikunja todo list. It has the fields of the *
 
 The API token needs the **labels** permissions read_all and create, and the **tasks_labels** permission create, to add labels.
 
+### Move to bucket (`vikunja.move_to_bucket`)
+
+Moves a task to a bucket, or column, of the kanban view of its project. Give the ID or the title of the task, and the title of the bucket, for example "Doing". A move to the done bucket marks the task as done. In a saved filter, the task moves in the kanban view of its own project. The API token needs the **projects** permissions views_buckets and views_buckets_tasks_update.
+
 ### Repeating tasks
 
 When you mark a repeating task as done, Vikunja marks it as not done again and moves its dates. The repeat mode sets how:

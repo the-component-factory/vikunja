@@ -18,6 +18,7 @@ class VikunjaService(StrEnum):
     ADD_COMMENT = "add_comment"
     CREATE_TASK = "create_task"
     GET_TASKS = "get_tasks"
+    MOVE_TO_BUCKET = "move_to_bucket"
     UPDATE_TASK = "update_task"
 
 
@@ -25,6 +26,7 @@ class VikunjaServiceArgument(StrEnum):
     """Action field names for Vikunja."""
 
     ASSIGNEES = "assignees"
+    BUCKET = "bucket"
     COMMENT = "comment"
     DESCRIPTION = "description"
     DUE_DATE = "due_date"
@@ -85,6 +87,15 @@ SERVICE_ADD_COMMENT_SCHEMA = cv.make_entity_service_schema(
     {
         **ITEM_FIELD,
         probatio.Required(VikunjaServiceArgument.COMMENT): probatio.All(
+            cv.string, str.strip, probatio.NonEmpty()
+        ),
+    }
+)
+
+SERVICE_MOVE_TO_BUCKET_SCHEMA = cv.make_entity_service_schema(
+    {
+        **ITEM_FIELD,
+        probatio.Required(VikunjaServiceArgument.BUCKET): probatio.All(
             cv.string, str.strip, probatio.NonEmpty()
         ),
     }
@@ -153,6 +164,14 @@ def async_setup_services(hass: HomeAssistant) -> None:
         schema=None,
         func="async_get_tasks",
         supports_response=SupportsResponse.ONLY,
+    )
+    service.async_register_platform_entity_service(
+        hass,
+        DOMAIN,
+        VikunjaService.MOVE_TO_BUCKET,
+        entity_domain=TODO_DOMAIN,
+        schema=SERVICE_MOVE_TO_BUCKET_SCHEMA,
+        func="async_move_to_bucket",
     )
     service.async_register_platform_entity_service(
         hass,
