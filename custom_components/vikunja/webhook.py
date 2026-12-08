@@ -156,7 +156,8 @@ class VikunjaWebhooks:
     async def _async_handle_webhook(
         self, hass: HomeAssistant, webhook_id: str, request: Request
     ) -> Response | None:
-        body = await request.read()
+        # A cloudhook request is a MockRequest, which has no read().
+        body = await request.content.read()
         if not verify_webhook_signature(
             self._secret, body, request.headers.get(SIGNATURE_HEADER, "")
         ):
