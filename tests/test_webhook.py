@@ -9,14 +9,17 @@ from http import HTTPStatus
 import logging
 from unittest.mock import AsyncMock, patch
 
+from aiohttp.hdrs import METH_POST
 from aiovikunja import SIGNATURE_HEADER, VikunjaError, Webhook
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.components import webhook
 from homeassistant.components.cloud import CloudNotAvailable
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_WEBHOOK_ID
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.network import NoURLAvailableError
 from homeassistant.setup import async_setup_component
+from homeassistant.util.aiohttp import MockRequest
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant.typing import ClientSessionGenerator
@@ -329,6 +332,30 @@ async def test_receive_webhook(
         f"/api/webhook/{WEBHOOK_ID}",
         data=body,
         headers={SIGNATURE_HEADER: _sign(body)},
+    )
+    assert response.status == HTTPStatus.OK
+    await hass.async_block_till_done()
+    mock_webhooks.get_tasks.assert_called_once()
+
+
+async def test_receive_cloudhook(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_webhooks: AsyncMock,
+) -> None:
+    """Test a webhook that Home Assistant Cloud forwards as a mock request."""
+    await _setup(hass, mock_config_entry)
+    mock_webhooks.get_tasks.reset_mock()
+    body = b'{"event_name":"task.created","time":"2026-12-08T12:00:00Z","data":{}}'
+    response = await webhook.async_handle_webhook(
+        hass,
+        WEBHOOK_ID,
+        MockRequest(
+            body,
+            mock_source="cloud",
+            method=METH_POST,
+            headers={SIGNATURE_HEADER: _sign(body)},
+        ),
     )
     assert response.status == HTTPStatus.OK
     await hass.async_block_till_done()
