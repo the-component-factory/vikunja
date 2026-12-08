@@ -30,7 +30,7 @@
     'platform': 'vikunja',
     'previous_unique_id': None,
     'suggested_object_id': None,
-    'supported_features': <TodoListEntityFeature: 103>,
+    'supported_features': <TodoListEntityFeature: 111>,
     'translation_key': None,
     'unique_id': '01JVIKUNJA00000000000000000_2',
     'unit_of_measurement': None,
@@ -40,7 +40,7 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'John Groceries',
-      <EntityStateAttribute.SUPPORTED_FEATURES: 'supported_features'>: <TodoListEntityFeature: 103>,
+      <EntityStateAttribute.SUPPORTED_FEATURES: 'supported_features'>: <TodoListEntityFeature: 111>,
     }),
     'context': <ANY>,
     'entity_id': 'todo.john_groceries',
@@ -81,7 +81,7 @@
     'platform': 'vikunja',
     'previous_unique_id': None,
     'suggested_object_id': None,
-    'supported_features': <TodoListEntityFeature: 103>,
+    'supported_features': <TodoListEntityFeature: 111>,
     'translation_key': None,
     'unique_id': '01JVIKUNJA00000000000000000_1',
     'unit_of_measurement': None,
@@ -91,7 +91,7 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'John Inbox',
-      <EntityStateAttribute.SUPPORTED_FEATURES: 'supported_features'>: <TodoListEntityFeature: 103>,
+      <EntityStateAttribute.SUPPORTED_FEATURES: 'supported_features'>: <TodoListEntityFeature: 111>,
     }),
     'context': <ANY>,
     'entity_id': 'todo.john_inbox',
@@ -106,11 +106,6 @@
     'todo.john_inbox': dict({
       'items': list([
         dict({
-          'status': 'completed',
-          'summary': 'Buy milk',
-          'uid': '1',
-        }),
-        dict({
           'description': '<p>Kitchen</p>',
           'due': '2026-12-11T00:00:00-08:00',
           'status': 'needs_action',
@@ -119,15 +114,32 @@
         }),
         dict({
           'status': 'needs_action',
+          'summary': 'Pay invoice',
+          'uid': '4',
+        }),
+        dict({
+          'status': 'needs_action',
           'summary': 'Call plumber',
           'uid': '3',
         }),
         dict({
-          'status': 'needs_action',
-          'summary': 'Pay invoice',
-          'uid': '4',
+          'status': 'completed',
+          'summary': 'Buy milk',
+          'uid': '1',
         }),
       ]),
     }),
+  })
+# ---
+# name: test_move_item_errors[no_list_view]
+  dict({
+    'code': 'failed',
+    'message': 'The project has no list view in Vikunja. Add a list view to the project to move tasks',
+  })
+# ---
+# name: test_move_item_errors[vikunja_error]
+  dict({
+    'code': 'failed',
+    'message': 'An error occurred while sending the change to Vikunja',
   })
 # ---

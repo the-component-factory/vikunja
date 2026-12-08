@@ -9,6 +9,7 @@ Home Assistant adds a service device for each Vikunja account and a todo list fo
 - Add a task, with a due date and time and a description.
 - Rename a task, and change its due date and time and its description.
 - Mark a task as done, or as not done again.
+- Drag a task to another place in the list. The todo list has the order of the first list view of the project in Vikunja.
 - Delete a task. Vikunja moves the task to its trash, and deletes it after 30 days.
 
 The state of a todo list is the number of open tasks.
@@ -101,6 +102,7 @@ automation:
 ## Limitations
 
 - The todo lists show the tasks that were done in the last 7 days. Older done tasks stay in Vikunja.
+- Vikunja keeps a task order for each view. The integration reads and changes the order of the first list view of each project. To read the order, it sends one request for each project at each poll.
 - Vikunja stores a due date with a time. Home Assistant asks for a date and a time.
 - Vikunja stores descriptions as HTML. Home Assistant shows the HTML that Vikunja sends, and sends a description that you enter as plain text.
 - The integration does not show saved filters and the **Favorites** project. These show tasks of other projects, which have their own todo lists.

@@ -27,10 +27,17 @@ type VikunjaConfigEntry = ConfigEntry[VikunjaCoordinator]
 
 @dataclass(frozen=True)
 class ProjectData:
-    """A project with its open tasks and its recently done tasks."""
+    """A project with its open tasks and its recently done tasks.
+
+    The tasks are in the order of the list view of the project, with the done
+    tasks last.
+    """
 
     project: Project
     tasks: dict[int, Task]
+    # The position of each task in the list view. Vikunja keeps the order of
+    # tasks for each view, and the list view shows only the open tasks.
+    positions: dict[int, float]
 
 
 class VikunjaCoordinator(DataUpdateCoordinator[dict[int, ProjectData]]):
@@ -66,6 +73,14 @@ class VikunjaCoordinator(DataUpdateCoordinator[dict[int, ProjectData]]):
             tasks = await self.client.get_tasks(
                 done=False, done_since=dt_util.utcnow() - COMPLETED_TASKS_PERIOD
             )
+            # Saved filters and the favorites show tasks of other projects.
+            projects = [
+                project for project in projects if not project.is_pseudo_project
+            ]
+            positions = {
+                project.id: await self._async_get_positions(project)
+                for project in projects
+            }
         except VikunjaAuthenticationError as err:
             raise ConfigEntryAuthFailed(
                 translation_domain=DOMAIN, translation_key="invalid_auth"
@@ -74,14 +89,33 @@ class VikunjaCoordinator(DataUpdateCoordinator[dict[int, ProjectData]]):
             raise UpdateFailed(
                 translation_domain=DOMAIN, translation_key="update_failed"
             ) from err
-        # Saved filters and the favorites show tasks of other projects.
-        data = {
-            project.id: ProjectData(project=project, tasks={})
-            for project in projects
-            if not project.is_pseudo_project
-        }
+        project_tasks: dict[int, list[Task]] = {project.id: [] for project in projects}
         for task in tasks:
             # The tasks of archived projects have no project here.
-            if project_data := data.get(task.project_id):
-                project_data.tasks[task.id] = task
+            if task.project_id in project_tasks:
+                project_tasks[task.project_id].append(task)
+        data = {}
+        for project in projects:
+            project_positions = positions[project.id]
+            ordered = sorted(
+                project_tasks[project.id],
+                key=lambda task: (
+                    task.done,
+                    project_positions.get(task.id, float("inf")),
+                    task.id,
+                ),
+            )
+            data[project.id] = ProjectData(
+                project=project,
+                tasks={task.id: task for task in ordered},
+                positions=project_positions,
+            )
         return data
+
+    async def _async_get_positions(self, project: Project) -> dict[int, float]:
+        if (view := project.list_view) is None:
+            return {}
+        return {
+            task.id: task.position
+            for task in await self.client.get_view_tasks(project.id, view.id)
+        }

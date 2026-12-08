@@ -11,7 +11,7 @@ from homeassistant.components.todo import (
 )
 from homeassistant.const import CONF_URL
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -22,6 +22,9 @@ from .const import DOMAIN
 from .coordinator import VikunjaConfigEntry, VikunjaCoordinator
 
 PARALLEL_UPDATES = 0
+
+# The space after the last task, for a task that moves to the end.
+POSITION_STEP = 65536.0
 
 
 async def async_setup_entry(
@@ -73,6 +76,7 @@ class VikunjaTodoListEntity(CoordinatorEntity[VikunjaCoordinator], TodoListEntit
         | TodoListEntityFeature.DELETE_TODO_ITEM
         | TodoListEntityFeature.SET_DUE_DATETIME_ON_ITEM
         | TodoListEntityFeature.SET_DESCRIPTION_ON_ITEM
+        | TodoListEntityFeature.MOVE_TODO_ITEM
     )
 
     def __init__(self, coordinator: VikunjaCoordinator, project_id: int) -> None:
@@ -136,6 +140,41 @@ class VikunjaTodoListEntity(CoordinatorEntity[VikunjaCoordinator], TodoListEntit
                 description=item.description or "",
                 done=item.status == TodoItemStatus.COMPLETED,
                 due_date=item.due if isinstance(item.due, datetime) else None,
+            )
+        except VikunjaError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="command_failed"
+            ) from err
+        await self.coordinator.async_request_refresh()
+
+    async def async_move_todo_item(
+        self, uid: str, previous_uid: str | None = None
+    ) -> None:
+        """Move a task after another task in the list view of the project."""
+        project_data = self.coordinator.data[self.project_id]
+        if (view := project_data.project.list_view) is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="no_list_view"
+            )
+        positions = project_data.positions
+        order = [task_id for task_id in project_data.tasks if task_id in positions]
+        task_id = int(uid)
+        if task_id in order:
+            order.remove(task_id)
+        if previous_uid is None:
+            index = 0
+        elif int(previous_uid) in order:
+            index = order.index(int(previous_uid)) + 1
+        else:
+            # The list view does not show done tasks, so put the task last.
+            index = len(order)
+        before = positions[order[index - 1]] if index > 0 else 0.0
+        after = (
+            positions[order[index]] if index < len(order) else before + POSITION_STEP
+        )
+        try:
+            await self.coordinator.client.set_task_position(
+                task_id, view.id, (before + after) / 2
             )
         except VikunjaError as err:
             raise HomeAssistantError(
