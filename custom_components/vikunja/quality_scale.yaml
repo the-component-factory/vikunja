@@ -73,7 +73,9 @@ rules:
   exception-translations: done
   icon-translations: done
   reconfiguration-flow: done
-  repair-issues: done
+  repair-issues:
+    status: exempt
+    comment: When webhooks do not work, the integration logs why and keeps polling.
   stale-devices:
     status: exempt
     comment: Each config entry has one service device. The integration removes the entities of deleted projects.

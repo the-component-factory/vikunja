@@ -15,9 +15,9 @@ from aiovikunja import (
     verify_webhook_signature,
 )
 from homeassistant.components import cloud, webhook
-from homeassistant.const import CONF_WEBHOOK_ID
+from homeassistant.const import CONF_WEBHOOK_ID, Platform
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 
@@ -48,21 +48,10 @@ def task_event_signal(entry_id: str) -> str:
 # The time that Vikunja gets to deliver a test webhook.
 TEST_TIMEOUT = 10
 
-# Vikunja refused a request to add or test the webhooks.
-ISSUE_WEBHOOKS_FAILED = "webhooks_failed"
-# Vikunja did not deliver the test webhook to any URL.
-ISSUE_WEBHOOKS_UNREACHABLE = "webhooks_unreachable"
 
-
-def _issue_id(issue: str, entry: VikunjaConfigEntry) -> str:
-    return f"{issue}_{entry.entry_id}"
-
-
-@callback
-def async_delete_webhook_issues(hass: HomeAssistant, entry: VikunjaConfigEntry) -> None:
-    """Delete the repair issues of the webhooks of a config entry."""
-    for issue in (ISSUE_WEBHOOKS_FAILED, ISSUE_WEBHOOKS_UNREACHABLE):
-        ir.async_delete_issue(hass, DOMAIN, _issue_id(issue, entry))
+def push_signal(entry_id: str) -> str:
+    """Return the dispatcher signal for the first webhook of a config entry."""
+    return f"{DOMAIN}_{entry_id}_push"
 
 
 class VikunjaWebhooks:
@@ -70,9 +59,9 @@ class VikunjaWebhooks:
 
     A webhook of a project also sends the events of its child projects. The
     webhooks use the first URL that works, in this order: the internal URL,
-    the external URL and the cloud webhook URL. The last URL stays when its
-    test fails too, with a repair issue. The coordinator keeps polling,
-    because Vikunja does not send webhooks to private IP addresses by
+    the external URL and the cloud webhook URL. When no URL works, the
+    integration deletes the webhooks and only polls. The coordinator always
+    polls, because Vikunja does not send webhooks to private IP addresses by
     default.
     """
 
@@ -101,6 +90,8 @@ class VikunjaWebhooks:
         # True or False if Vikunja delivered the test webhook, or None
         # without a test.
         self._delivered: bool | None = None
+        # True after the first webhook with a valid signature.
+        self.push = False
 
     @property
     def diagnostics(self) -> dict[str, Any]:
@@ -108,6 +99,7 @@ class VikunjaWebhooks:
         return {
             "url_kind": self._url_kind,
             "delivered": self._delivered,
+            "push": self.push,
             "projects": len(self._webhooks),
         }
 
@@ -143,33 +135,29 @@ class VikunjaWebhooks:
         return list(urls.items())
 
     @callback
-    def _async_create_issue(
-        self, issue: str, placeholders: dict[str, str] | None = None
-    ) -> None:
-        ir.async_create_issue(
-            self._hass,
-            DOMAIN,
-            _issue_id(issue, self._entry),
-            is_fixable=False,
-            severity=ir.IssueSeverity.WARNING,
-            translation_key=issue,
-            translation_placeholders={
-                "title": self._entry.title,
-                **(placeholders or {}),
-            },
-            learn_more_url="https://github.com/the-component-factory/vikunja#webhooks",
+    def _async_fall_back_to_polling(self, reason: str) -> None:
+        """Log why push does not work, and remove the event entities."""
+        self.push = False
+        LOGGER.warning(
+            "%s. Changes in Vikunja show in Home Assistant after the next poll."
+            " See https://github.com/the-component-factory/vikunja#webhooks",
+            reason,
         )
+        # The event entities need push. Remove those of an earlier setup.
+        entity_registry = er.async_get(self._hass)
+        for entity in er.async_entries_for_config_entry(
+            entity_registry, self._entry.entry_id
+        ):
+            if entity.domain == Platform.EVENT:
+                entity_registry.async_remove(entity.entity_id)
 
     async def _async_add_webhooks(self) -> None:
         """Add the webhooks with the first URL that Vikunja can reach."""
-        # A new setup tests again, for example after a change of the token.
-        async_delete_webhook_issues(self._hass, self._entry)
         urls = self._local_urls()
         use_cloud = cloud.async_active_subscription(self._hass)
         if not urls and not use_cloud:
-            LOGGER.warning(
-                "Home Assistant has no URL for Vikunja webhooks. Changes in"
-                " Vikunja show after the next poll"
+            self._async_fall_back_to_polling(
+                "Home Assistant has no URL for Vikunja webhooks"
             )
             return
         for index, (url, kind) in enumerate(urls):
@@ -182,12 +170,10 @@ class VikunjaWebhooks:
                     self._hass, self._webhook_id
                 )
             except cloud.CloudNotAvailable:
-                LOGGER.warning(
+                self._async_fall_back_to_polling(
                     "Vikunja cannot reach Home Assistant, and Home Assistant"
-                    " Cloud is not connected. Changes in Vikunja show after the"
-                    " next poll"
+                    " Cloud is not connected"
                 )
-                self._async_create_issue(ISSUE_WEBHOOKS_UNREACHABLE)
                 return
             await self._async_try_url(url, "cloud", last=True)
         self._entry.async_on_unload(
@@ -202,17 +188,18 @@ class VikunjaWebhooks:
         if not await self._async_sync():
             return True
         self._delivered = await self._async_test()
-        if self._delivered:
-            return True
-        if last:
-            # Without a test, the last URL is the best guess.
-            if self._delivered is False:
-                self._async_create_issue(ISSUE_WEBHOOKS_UNREACHABLE)
+        # Without a test, the last URL is the best guess. Push starts with
+        # its first webhook.
+        if self._delivered or (last and self._delivered is None):
             return True
         LOGGER.debug("Vikunja did not deliver a test webhook to %s", url)
         async with self._lock:
             await self._async_delete_webhooks()
-        return False
+        if last:
+            self._async_fall_back_to_polling(
+                "Vikunja did not deliver a test webhook to Home Assistant"
+            )
+        return last
 
     async def _async_test(self) -> bool | None:
         """Return if Vikunja delivers a webhook, or None without a test."""
@@ -229,7 +216,6 @@ class VikunjaWebhooks:
                 " API token has the projects update permission",
                 err,
             )
-            self._async_create_issue(ISSUE_WEBHOOKS_FAILED, {"error": str(err)})
             return None
         try:
             async with asyncio.timeout(TEST_TIMEOUT):
@@ -249,6 +235,9 @@ class VikunjaWebhooks:
             LOGGER.debug("Ignoring a webhook request with a wrong signature")
             return Response(status=401)
         self._received.set()
+        if not self.push:
+            self.push = True
+            async_dispatcher_send(hass, push_signal(self._entry.entry_id))
         self._async_dispatch_task_event(body)
         await self._coordinator.async_request_refresh()
         return None
@@ -304,14 +293,11 @@ class VikunjaWebhooks:
                         project_id, self._url
                     )
             except VikunjaError as err:
-                LOGGER.warning(
-                    "Unable to add a webhook in Vikunja: %s. Make sure that the"
-                    " API token has the projects_webhooks permissions. Changes"
-                    " in Vikunja show after the next poll",
-                    err,
-                )
-                self._async_create_issue(ISSUE_WEBHOOKS_FAILED, {"error": str(err)})
                 await self._async_delete_webhooks()
+                self._async_fall_back_to_polling(
+                    f"Unable to add a webhook in Vikunja: {err}. Make sure that"
+                    " the API token has the projects_webhooks permissions"
+                )
                 return False
             return True
 
