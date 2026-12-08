@@ -1,11 +1,14 @@
 """Todo platform for the Vikunja integration."""
 
 from datetime import date, datetime, time
+from typing import Any
 
 from aiovikunja import (
+    Label,
     Task,
     TaskChanges,
     TaskPriority,
+    VikunjaClient,
     VikunjaError,
     html_to_markdown,
     markdown_to_html,
@@ -17,7 +20,7 @@ from homeassistant.components.todo import (
     TodoListEntityFeature,
 )
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, ServiceResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
@@ -25,11 +28,16 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from .coordinator import VikunjaConfigEntry, VikunjaCoordinator
 from .entity import VikunjaProjectEntity, async_setup_project_entities, task_due
+from .services import PRIORITIES
 
 PARALLEL_UPDATES = 0
 
 # The space after the last task, for a task that moves to the end.
 POSITION_STEP = 65536.0
+
+PRIORITY_NAMES: dict[int, str] = {
+    priority: name for name, priority in PRIORITIES.items()
+}
 
 
 async def async_setup_entry(
@@ -63,6 +71,35 @@ def _todo_item(task: Task) -> TodoItem:
         due=task_due(task),
         description=html_to_markdown(task.description) or None,
     )
+
+
+def _task_response(task: Task) -> dict[str, Any]:
+    due = task_due(task)
+    return {
+        "id": task.id,
+        "identifier": task.identifier,
+        "title": task.title,
+        "description": html_to_markdown(task.description) or None,
+        "done": task.done,
+        "due": due.isoformat() if due else None,
+        "priority": PRIORITY_NAMES.get(task.priority),
+        "labels": [label.title for label in task.labels],
+        "reminders": [
+            dt_util.as_local(reminder).isoformat() for reminder in task.reminders
+        ],
+    }
+
+
+async def _async_get_labels(client: VikunjaClient, titles: list[str]) -> list[Label]:
+    """Return the labels with these titles, and create those that do not exist."""
+    existing = {label.title.casefold(): label for label in await client.get_labels()}
+    labels = []
+    for title in titles:
+        if (label := existing.get(title.casefold())) is None:
+            label = await client.create_label(title)
+            existing[title.casefold()] = label
+        labels.append(label)
+    return labels
 
 
 class VikunjaTodoListEntity(VikunjaProjectEntity, TodoListEntity):
@@ -136,19 +173,61 @@ class VikunjaTodoListEntity(VikunjaProjectEntity, TodoListEntity):
                 reminders=reminders,
             )
             if labels:
-                existing = {
-                    label.title.casefold(): label for label in await client.get_labels()
-                }
-                for title in labels:
-                    if (label := existing.get(title.casefold())) is None:
-                        label = await client.create_label(title)
-                        existing[title.casefold()] = label
+                for label in await _async_get_labels(client, labels):
                     await client.add_label_to_task(task.id, label.id)
         except VikunjaError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="command_failed"
             ) from err
         await self.coordinator.async_request_refresh()
+
+    async def async_get_tasks(self) -> ServiceResponse:
+        """Return the tasks with the fields that the todo actions do not have."""
+        project_data = self.project_data
+        tasks = project_data.tasks.values() if project_data else []
+        return {"tasks": [_task_response(task) for task in tasks]}
+
+    async def async_update_task(
+        self,
+        *,
+        item: str,
+        priority: TaskPriority | None = None,
+        labels: list[str] | None = None,
+        reminders: list[datetime] | None = None,
+    ) -> None:
+        """Change the fields of a task that the todo actions do not have."""
+        task = self._find_task(item)
+        changes = TaskChanges()
+        if priority is not None:
+            changes["priority"] = priority
+        if reminders is not None:
+            changes["reminders"] = reminders
+        client = self.coordinator.client
+        try:
+            if changes:
+                await client.update_task(task.id, **changes)
+            if labels is not None:
+                await client.set_task_labels(
+                    task.id,
+                    [label.id for label in await _async_get_labels(client, labels)],
+                )
+        except VikunjaError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="command_failed"
+            ) from err
+        await self.coordinator.async_request_refresh()
+
+    def _find_task(self, item: str) -> Task:
+        """Return the task with this ID or title, like the todo actions do."""
+        if project_data := self.project_data:
+            for task in project_data.tasks.values():
+                if item in (str(task.id), task.title):
+                    return task
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="task_not_found",
+            translation_placeholders={"item": item},
+        )
 
     async def async_update_todo_item(self, item: TodoItem) -> None:
         """Change a task. Home Assistant sends all fields of the item."""

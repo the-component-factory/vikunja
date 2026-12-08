@@ -104,6 +104,9 @@
     "no_list_view": {
       "message": "The project has no list view in Vikunja. Add a list view to the project to move tasks."
     },
+    "task_not_found": {
+      "message": "The todo list has no task with the ID or title {item}."
+    },
     "update_failed": {
       "message": "An error occurred while fetching data from Vikunja."
     }
@@ -151,6 +154,32 @@
         "reminders": {
           "name": "Reminders",
           "description": "The dates and times at which Vikunja reminds you of the task."
+        }
+      }
+    },
+    "get_tasks": {
+      "name": "Get tasks",
+      "description": "Returns the tasks of Vikunja todo lists, with their priority, labels and reminders."
+    },
+    "update_task": {
+      "name": "Update task",
+      "description": "Changes the priority, the labels or the reminders of a Vikunja task.",
+      "fields": {
+        "item": {
+          "name": "Task",
+          "description": "The ID or the title of the task."
+        },
+        "priority": {
+          "name": "Priority",
+          "description": "The priority of the task."
+        },
+        "labels": {
+          "name": "Labels",
+          "description": "The titles of all labels of the task. Vikunja creates a label that does not exist yet. An empty list removes all labels."
+        },
+        "reminders": {
+          "name": "Reminders",
+          "description": "All dates and times at which Vikunja reminds you of the task. An empty list removes all reminders."
         }
       }
     }
