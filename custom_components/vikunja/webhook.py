@@ -1,6 +1,7 @@
 """Webhooks of Vikunja, which refresh the data at once after a change."""
 
 import asyncio
+from contextlib import suppress
 import secrets
 
 from aiohttp.hdrs import METH_POST
@@ -9,7 +10,7 @@ from aiovikunja import SIGNATURE_HEADER, VikunjaError, verify_webhook_signature
 from homeassistant.components import cloud, webhook
 from homeassistant.const import CONF_WEBHOOK_ID
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.network import NoURLAvailableError
+from homeassistant.helpers.network import NoURLAvailableError, get_url
 
 from .const import DOMAIN, LOGGER
 from .coordinator import VikunjaConfigEntry, VikunjaCoordinator
@@ -23,13 +24,18 @@ EVENTS = [
     "project.deleted",
 ]
 
+# The time that Vikunja gets to deliver a test webhook.
+TEST_TIMEOUT = 10
+
 
 class VikunjaWebhooks:
     """Keep a Vikunja webhook on each top-level project.
 
     A webhook of a project also sends the events of its child projects. The
-    coordinator keeps polling, because Vikunja does not send webhooks to
-    private IP addresses by default.
+    webhooks use the first URL that works, in this order: the internal URL,
+    the external URL and the cloud webhook URL. The coordinator keeps
+    polling, because Vikunja does not send webhooks to private IP addresses
+    by default, and the last URL is used without a test.
     """
 
     def __init__(
@@ -50,6 +56,8 @@ class VikunjaWebhooks:
         # The Vikunja webhook ID for each project ID.
         self._webhooks: dict[int, int] = {}
         self._lock = asyncio.Lock()
+        self._received = asyncio.Event()
+        self._setup_task: asyncio.Task[None] | None = None
 
     async def async_setup(self) -> None:
         """Receive webhooks and add them to the projects in Vikunja."""
@@ -64,29 +72,86 @@ class VikunjaWebhooks:
         self._entry.async_on_unload(
             lambda: webhook.async_unregister(self._hass, self._webhook_id)
         )
-        try:
-            self._url = await self._async_get_url()
-        except NoURLAvailableError:
+        self._entry.async_on_unload(self._async_unload)
+        # A test of a URL takes up to TEST_TIMEOUT seconds, so do not delay
+        # the setup.
+        self._setup_task = self._entry.async_create_background_task(
+            self._hass, self._async_add_webhooks(), "vikunja_webhooks_setup"
+        )
+
+    def _local_urls(self) -> list[str]:
+        """Return the internal URL and the external URL, without the cloud."""
+        urls: list[str] = []
+        for prefer_external in (False, True):
+            with suppress(NoURLAvailableError):
+                url = get_url(
+                    self._hass, allow_cloud=False, prefer_external=prefer_external
+                ) + webhook.async_generate_path(self._webhook_id)
+                if url not in urls:
+                    urls.append(url)
+        return urls
+
+    async def _async_add_webhooks(self) -> None:
+        """Add the webhooks with the first URL that Vikunja can reach."""
+        urls = self._local_urls()
+        use_cloud = cloud.async_active_subscription(self._hass)
+        if not urls and not use_cloud:
             LOGGER.warning(
                 "Home Assistant has no URL for Vikunja webhooks. Changes in"
                 " Vikunja show after the next poll"
             )
             return
-        self._entry.async_on_unload(self._async_unload)
-        self._entry.async_on_unload(
-            self._coordinator.async_add_listener(self._async_projects_updated)
-        )
-        await self._async_sync()
-
-    async def _async_get_url(self) -> str:
-        if cloud.async_active_subscription(self._hass):
+        for index, url in enumerate(urls):
+            last = index == len(urls) - 1 and not use_cloud
+            if await self._async_try_url(url, test=not last):
+                break
+        else:
             try:
-                return await cloud.async_get_or_create_cloudhook(
+                url = await cloud.async_get_or_create_cloudhook(
                     self._hass, self._webhook_id
                 )
             except cloud.CloudNotAvailable:
-                LOGGER.debug("Home Assistant Cloud is not connected")
-        return webhook.async_generate_url(self._hass, self._webhook_id)
+                LOGGER.warning(
+                    "Vikunja cannot reach Home Assistant, and Home Assistant"
+                    " Cloud is not connected. Changes in Vikunja show after the"
+                    " next poll"
+                )
+                return
+            await self._async_try_url(url, test=False)
+        self._entry.async_on_unload(
+            self._coordinator.async_add_listener(self._async_projects_updated)
+        )
+
+    async def _async_try_url(self, url: str, *, test: bool) -> bool:
+        """Add the webhooks with a URL. Return False to try the next URL."""
+        self._url = url
+        await self._async_sync()
+        # When Vikunja refuses webhooks, another URL does not help.
+        if self._url is None or not test or await self._async_test():
+            return True
+        LOGGER.debug("Vikunja did not deliver a test webhook to %s", url)
+        async with self._lock:
+            await self._async_delete_webhooks()
+        return False
+
+    async def _async_test(self) -> bool:
+        """Return True if Vikunja delivers a webhook to Home Assistant."""
+        if not self._webhooks:
+            return False
+        self._received.clear()
+        try:
+            # Vikunja has no test endpoint, but it sends a project.updated
+            # event for a project that is saved without changes.
+            await self._coordinator.client.touch_project(next(iter(self._webhooks)))
+        except VikunjaError as err:
+            LOGGER.debug("Unable to test a webhook of Vikunja: %s", err)
+            return False
+        try:
+            async with asyncio.timeout(TEST_TIMEOUT):
+                await self._received.wait()
+        except TimeoutError:
+            return False
+        return True
 
     async def _async_handle_webhook(
         self, hass: HomeAssistant, webhook_id: str, request: Request
@@ -97,6 +162,7 @@ class VikunjaWebhooks:
         ):
             LOGGER.debug("Ignoring a webhook request with a wrong signature")
             return Response(status=401)
+        self._received.set()
         await self._coordinator.async_request_refresh()
         return None
 
@@ -146,6 +212,10 @@ class VikunjaWebhooks:
         return created.id
 
     async def _async_unload(self) -> None:
+        if self._setup_task is not None:
+            self._setup_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await self._setup_task
         async with self._lock:
             await self._async_delete_webhooks()
 

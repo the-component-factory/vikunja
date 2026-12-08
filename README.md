@@ -59,7 +59,7 @@ The integration uses an API token of a Vikunja user. To create one:
    - **other**: user.
 3. Copy the token. Vikunja shows it only once.
 
-For [webhooks](#webhooks), also give the token the **projects_webhooks** permissions read_all, create and delete.
+For [webhooks](#webhooks), also give the token the **projects_webhooks** permissions read_all, create and delete, and the **projects** permission update.
 
 You can set an expiry date. Home Assistant asks for a new token when the token expires.
 
@@ -77,7 +77,13 @@ To change the URL later, go to **Settings** > **Devices & services**, select **V
 
 The integration adds a webhook to each top-level project in Vikunja. The webhook of a project also sends the changes of its child projects. When you remove the integration, it deletes its webhooks again.
 
-The webhook URL is the cloud webhook URL when Home Assistant Cloud is active. Otherwise it is the URL of Home Assistant from **Settings** > **System** > **Network**.
+The integration uses the first URL that Vikunja can reach, in this order:
+
+1. The local URL of Home Assistant, from **Settings** > **System** > **Network**.
+2. The external URL of Home Assistant, if you set one.
+3. The cloud webhook URL, if Home Assistant Cloud is active.
+
+To test a URL, the integration saves a project without changes. Vikunja then sends a webhook. If it does not arrive within 10 seconds, the integration tries the next URL. The last URL gets no test. The test runs each time the integration starts, and changes only the update time of the project. Without the **projects** update permission, the integration cannot test a URL, and uses the last URL.
 
 By default, Vikunja does not send webhooks to private IP addresses, such as `192.168.1.2`. To get the webhooks on a local URL, set this option in Vikunja:
 

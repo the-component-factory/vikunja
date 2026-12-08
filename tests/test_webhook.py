@@ -16,6 +16,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_WEBHOOK_ID
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.network import NoURLAvailableError
+from homeassistant.setup import async_setup_component
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant.typing import ClientSessionGenerator
@@ -59,6 +60,31 @@ def mock_webhooks(mock_vikunja_client: AsyncMock) -> AsyncMock:
     return mock_vikunja_client
 
 
+async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    await setup_integration(hass, entry)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+@pytest.fixture
+def mock_cloud() -> Generator[AsyncMock]:
+    """Activate Home Assistant Cloud."""
+    with (
+        patch(
+            "homeassistant.components.cloud.async_active_subscription",
+            return_value=True,
+        ),
+        patch(
+            "homeassistant.components.cloud.async_get_or_create_cloudhook",
+            return_value=CLOUD_URL,
+        ) as mock_cloudhook,
+    ):
+        yield mock_cloudhook
+
+
+def _urls(client: AsyncMock) -> list[str]:
+    return [call.args[1] for call in client.create_project_webhook.call_args_list]
+
+
 async def _poll(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
     freezer.tick(timedelta(minutes=1))
     async_fire_time_changed(hass)
@@ -76,7 +102,7 @@ async def test_create_webhooks(
     mock_webhooks.get_project_webhooks.side_effect = lambda project_id: (
         [old, other] if project_id == 1 else []
     )
-    await setup_integration(hass, mock_config_entry)
+    await _setup(hass, mock_config_entry)
 
     assert sorted(
         call.args for call in mock_webhooks.create_project_webhook.call_args_list
@@ -104,55 +130,117 @@ async def test_child_project(
         replace(groceries, parent_project_id=1),
         saved_filter,
     ]
-    await setup_integration(hass, mock_config_entry)
+    await _setup(hass, mock_config_entry)
     mock_webhooks.create_project_webhook.assert_called_once_with(
         1, LOCAL_URL, EVENTS, secret=SECRET
     )
 
 
+def _sign(body: bytes) -> str:
+    return hmac.new(SECRET.encode(), body, hashlib.sha256).hexdigest()
+
+
+async def test_local_webhook_works(
+    hass: HomeAssistant,
+    hass_client_no_auth: ClientSessionGenerator,
+    mock_config_entry: MockConfigEntry,
+    mock_webhooks: AsyncMock,
+    mock_cloud: AsyncMock,
+) -> None:
+    """Test that the local URL stays when Vikunja delivers the test webhook."""
+    assert await async_setup_component(hass, "webhook", {})
+    client = await hass_client_no_auth()
+    body = b'{"event_name":"project.updated","time":"2026-12-08T12:00:00Z","data":{}}'
+
+    async def deliver(project_id: int) -> None:
+        await client.post(
+            f"/api/webhook/{WEBHOOK_ID}",
+            data=body,
+            headers={SIGNATURE_HEADER: _sign(body)},
+        )
+
+    mock_webhooks.touch_project.side_effect = deliver
+    await _setup(hass, mock_config_entry)
+    mock_webhooks.touch_project.assert_called_once()
+    assert _urls(mock_webhooks) == [LOCAL_URL, LOCAL_URL]
+    mock_webhooks.delete_project_webhook.assert_not_called()
+    mock_cloud.assert_not_called()
+
+
+@pytest.mark.parametrize("touch_error", [None, VikunjaError])
 async def test_cloud_webhook(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_webhooks: AsyncMock,
+    mock_cloud: AsyncMock,
+    touch_error: type[Exception] | None,
 ) -> None:
-    """Test the cloud URL when Home Assistant Cloud is active."""
-    with (
-        patch(
-            "homeassistant.components.cloud.async_active_subscription",
-            return_value=True,
-        ),
-        patch(
-            "homeassistant.components.cloud.async_get_or_create_cloudhook",
-            return_value=CLOUD_URL,
-        ) as mock_cloudhook,
-    ):
-        await setup_integration(hass, mock_config_entry)
-    mock_cloudhook.assert_called_once_with(hass, WEBHOOK_ID)
-    assert {
-        call.args[1] for call in mock_webhooks.create_project_webhook.call_args_list
-    } == {CLOUD_URL}
+    """Test the cloud URL when Vikunja cannot reach the local URL."""
+    mock_webhooks.touch_project.side_effect = touch_error
+    with patch("custom_components.vikunja.webhook.TEST_TIMEOUT", 0):
+        await _setup(hass, mock_config_entry)
+    mock_cloud.assert_called_once_with(hass, WEBHOOK_ID)
+    assert _urls(mock_webhooks) == [LOCAL_URL, LOCAL_URL, CLOUD_URL, CLOUD_URL]
+    assert sorted(
+        call.args for call in mock_webhooks.delete_project_webhook.call_args_list
+    ) == [(1, 101), (2, 102)]
+
+
+async def test_cloud_without_projects(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_webhooks: AsyncMock,
+    mock_cloud: AsyncMock,
+) -> None:
+    """Test that the local URL is not tested without a project."""
+    mock_webhooks.get_projects.return_value = []
+    await _setup(hass, mock_config_entry)
+    mock_webhooks.touch_project.assert_not_called()
+    mock_cloud.assert_called_once()
 
 
 async def test_cloud_not_connected(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_webhooks: AsyncMock,
+    mock_cloud: AsyncMock,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Test the local URL when Home Assistant Cloud is not connected."""
-    with (
-        patch(
-            "homeassistant.components.cloud.async_active_subscription",
-            return_value=True,
-        ),
-        patch(
-            "homeassistant.components.cloud.async_get_or_create_cloudhook",
-            side_effect=CloudNotAvailable,
-        ),
-    ):
-        await setup_integration(hass, mock_config_entry)
-    assert {
-        call.args[1] for call in mock_webhooks.create_project_webhook.call_args_list
-    } == {LOCAL_URL}
+    """Test no webhooks when the local URL fails and the cloud is offline."""
+    mock_cloud.side_effect = CloudNotAvailable
+    with patch("custom_components.vikunja.webhook.TEST_TIMEOUT", 0):
+        await _setup(hass, mock_config_entry)
+    assert _urls(mock_webhooks) == [LOCAL_URL, LOCAL_URL]
+    assert mock_webhooks.delete_project_webhook.call_count == 2
+    assert "Home Assistant Cloud is not connected" in caplog.text
+
+
+async def test_external_url(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_webhooks: AsyncMock,
+) -> None:
+    """Test the external URL, without a test, when the internal URL fails."""
+    hass.config.external_url = "https://home.example.com"
+    with patch("custom_components.vikunja.webhook.TEST_TIMEOUT", 0):
+        await _setup(hass, mock_config_entry)
+    external = f"https://home.example.com/api/webhook/{WEBHOOK_ID}"
+    assert _urls(mock_webhooks) == [LOCAL_URL, LOCAL_URL, external, external]
+    mock_webhooks.touch_project.assert_called_once()
+
+
+async def test_unload_during_test(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_webhooks: AsyncMock,
+    mock_cloud: AsyncMock,
+) -> None:
+    """Test that unload stops the test and deletes the webhooks."""
+    await setup_integration(hass, mock_config_entry)
+    mock_webhooks.touch_project.assert_called_once()
+    await hass.config_entries.async_unload(mock_config_entry.entry_id)
+    assert mock_webhooks.delete_project_webhook.call_count == 2
+    mock_cloud.assert_not_called()
 
 
 async def test_no_url(
@@ -163,10 +251,10 @@ async def test_no_url(
 ) -> None:
     """Test that the integration polls when Home Assistant has no URL."""
     with patch(
-        "homeassistant.components.webhook.async_generate_url",
+        "custom_components.vikunja.webhook.get_url",
         side_effect=NoURLAvailableError,
     ):
-        await setup_integration(hass, mock_config_entry)
+        await _setup(hass, mock_config_entry)
     assert mock_config_entry.state is ConfigEntryState.LOADED
     mock_webhooks.create_project_webhook.assert_not_called()
     assert "Home Assistant has no URL for Vikunja webhooks" in caplog.text
@@ -187,7 +275,7 @@ async def test_create_webhook_error(
     ]
     mock_webhooks.delete_project_webhook.side_effect = VikunjaError
     with caplog.at_level(logging.DEBUG):
-        await setup_integration(hass, mock_config_entry)
+        await _setup(hass, mock_config_entry)
     assert mock_config_entry.state is ConfigEntryState.LOADED
     assert "Unable to add a webhook in Vikunja: Forbidden" in caplog.text
     assert "Unable to delete a webhook in Vikunja" in caplog.text
@@ -206,7 +294,7 @@ async def test_new_and_removed_projects(
     """Test a webhook for a new project, and none for a removed project."""
     inbox, groceries, _ = load_projects()
     mock_webhooks.get_projects.return_value = [inbox]
-    await setup_integration(hass, mock_config_entry)
+    await _setup(hass, mock_config_entry)
     mock_webhooks.create_project_webhook.assert_called_once()
 
     mock_webhooks.get_projects.return_value = [groceries]
@@ -218,10 +306,6 @@ async def test_new_and_removed_projects(
     mock_webhooks.delete_project_webhook.assert_called_once_with(2, 102)
 
 
-def _sign(body: bytes) -> str:
-    return hmac.new(SECRET.encode(), body, hashlib.sha256).hexdigest()
-
-
 async def test_receive_webhook(
     hass: HomeAssistant,
     hass_client_no_auth: ClientSessionGenerator,
@@ -229,7 +313,7 @@ async def test_receive_webhook(
     mock_webhooks: AsyncMock,
 ) -> None:
     """Test that a signed webhook refreshes the data."""
-    await setup_integration(hass, mock_config_entry)
+    await _setup(hass, mock_config_entry)
     client = await hass_client_no_auth()
     mock_webhooks.get_tasks.reset_mock()
     body = b'{"event_name":"task.created","time":"2026-12-08T12:00:00Z","data":{}}'
@@ -257,7 +341,7 @@ async def test_remove_entry_cloudhook(
     mock_webhooks: AsyncMock,
 ) -> None:
     """Test that removing the entry deletes the cloud webhook."""
-    await setup_integration(hass, mock_config_entry)
+    await _setup(hass, mock_config_entry)
     with (
         patch(
             "homeassistant.components.cloud.async_active_subscription",
@@ -282,7 +366,7 @@ async def test_migrate_webhook_id(
     del data[CONF_WEBHOOK_ID]
     entry = MockConfigEntry(domain=mock_config_entry.domain, data=data)
     with patch("custom_components.vikunja.async_generate_id", return_value=WEBHOOK_ID):
-        await setup_integration(hass, entry)
+        await _setup(hass, entry)
     assert entry.state is ConfigEntryState.LOADED
     assert entry.minor_version == 2
     assert entry.data[CONF_WEBHOOK_ID] == WEBHOOK_ID
