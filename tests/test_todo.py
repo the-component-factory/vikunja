@@ -3,7 +3,7 @@
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
-from unittest.mock import AsyncMock, call
+from unittest.mock import AsyncMock, call, patch
 
 from aiovikunja import VikunjaError
 from freezegun.api import FrozenDateTimeFactory
@@ -17,7 +17,7 @@ from homeassistant.components.todo import (
     DOMAIN as TODO_DOMAIN,
     TodoServices,
 )
-from homeassistant.const import ATTR_ENTITY_ID
+from homeassistant.const import ATTR_ENTITY_ID, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -52,7 +52,8 @@ async def test_entities(
     snapshot: SnapshotAssertion,
 ) -> None:
     """Test a todo entity for each project, without the saved filter."""
-    await setup_integration(hass, mock_config_entry)
+    with patch("custom_components.vikunja.PLATFORMS", [Platform.TODO]):
+        await setup_integration(hass, mock_config_entry)
     await snapshot_platform(hass, entity_registry, snapshot, mock_config_entry.entry_id)
 
 
