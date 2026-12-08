@@ -17,6 +17,12 @@
   "services": {
     "create_task": {
       "service": "mdi:checkbox-marked-circle-plus-outline"
+    },
+    "get_tasks": {
+      "service": "mdi:format-list-checks"
+    },
+    "update_task": {
+      "service": "mdi:checkbox-marked-circle-outline"
     }
   }
 }

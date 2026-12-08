@@ -6,17 +6,19 @@ from unittest.mock import AsyncMock
 from aiovikunja import Label, Task, TaskPriority, VikunjaError
 from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.util import dt as dt_util
 import probatio
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
+from syrupy.assertion import SnapshotAssertion
 
 from custom_components.vikunja.const import DOMAIN
 
 from . import setup_integration
 from .conftest import load_tasks
 
+INBOX = "todo.john_inbox"
 GROCERIES = "todo.john_groceries"
 
 
@@ -133,6 +135,133 @@ async def test_create_task_error(
             "create_task",
             {"item": "Replace the filter"},
             target={ATTR_ENTITY_ID: GROCERIES},
+            blocking=True,
+        )
+    assert exc_info.value.translation_key == "command_failed"
+
+
+async def test_get_tasks(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+    snapshot: SnapshotAssertion,
+) -> None:
+    """Test the tasks of todo lists with their Vikunja fields."""
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    await setup_integration(hass, mock_config_entry)
+    response = await hass.services.async_call(
+        DOMAIN,
+        "get_tasks",
+        target={ATTR_ENTITY_ID: [INBOX, GROCERIES]},
+        blocking=True,
+        return_response=True,
+    )
+    assert response == snapshot
+
+
+@pytest.mark.parametrize("item", ["2", "Water all plants"])
+async def test_update_task(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+    item: str,
+) -> None:
+    """Test changing the priority, the labels and the reminders of a task."""
+    mock_vikunja_client.get_labels.return_value = [
+        Label(id=5, title="Home", description="", hex_color="")
+    ]
+    mock_vikunja_client.create_label.return_value = Label(
+        id=6, title="Urgent", description="", hex_color=""
+    )
+    await setup_integration(hass, mock_config_entry)
+    await hass.services.async_call(
+        DOMAIN,
+        "update_task",
+        {
+            "item": item,
+            "priority": "high",
+            "labels": ["home", "Urgent"],
+            "reminders": ["2026-12-10T09:00:00"],
+        },
+        target={ATTR_ENTITY_ID: INBOX},
+        blocking=True,
+    )
+    mock_vikunja_client.update_task.assert_called_once_with(
+        2,
+        priority=TaskPriority.HIGH,
+        reminders=[datetime(2026, 12, 10, 9, tzinfo=dt_util.get_default_time_zone())],
+    )
+    mock_vikunja_client.set_task_labels.assert_called_once_with(2, [5, 6])
+
+
+async def test_update_task_clear_labels(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+) -> None:
+    """Test that an empty list removes all labels, without other changes."""
+    await setup_integration(hass, mock_config_entry)
+    await hass.services.async_call(
+        DOMAIN,
+        "update_task",
+        {"item": "2", "labels": []},
+        target={ATTR_ENTITY_ID: INBOX},
+        blocking=True,
+    )
+    mock_vikunja_client.update_task.assert_not_called()
+    mock_vikunja_client.set_task_labels.assert_called_once_with(2, [])
+
+
+async def test_update_task_without_changes(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+) -> None:
+    """Test that the action needs a field to change."""
+    await setup_integration(hass, mock_config_entry)
+    with pytest.raises(probatio.Invalid):
+        await hass.services.async_call(
+            DOMAIN,
+            "update_task",
+            {"item": "2"},
+            target={ATTR_ENTITY_ID: INBOX},
+            blocking=True,
+        )
+
+
+async def test_update_task_not_found(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+) -> None:
+    """Test a task that is not in the todo list."""
+    await setup_integration(hass, mock_config_entry)
+    with pytest.raises(ServiceValidationError) as exc_info:
+        await hass.services.async_call(
+            DOMAIN,
+            "update_task",
+            {"item": "Bread", "priority": "low"},
+            target={ATTR_ENTITY_ID: INBOX},
+            blocking=True,
+        )
+    assert exc_info.value.translation_key == "task_not_found"
+    mock_vikunja_client.update_task.assert_not_called()
+
+
+async def test_update_task_error(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+) -> None:
+    """Test an error of Vikunja."""
+    mock_vikunja_client.update_task.side_effect = VikunjaError
+    await setup_integration(hass, mock_config_entry)
+    with pytest.raises(HomeAssistantError) as exc_info:
+        await hass.services.async_call(
+            DOMAIN,
+            "update_task",
+            {"item": "2", "priority": "low"},
+            target={ATTR_ENTITY_ID: INBOX},
             blocking=True,
         )
     assert exc_info.value.translation_key == "command_failed"

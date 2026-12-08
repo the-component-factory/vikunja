@@ -1,0 +1,80 @@
+# serializer version: 1
+# name: test_get_tasks
+  dict({
+    'todo.john_groceries': dict({
+      'tasks': list([
+        dict({
+          'description': None,
+          'done': False,
+          'due': None,
+          'id': 5,
+          'identifier': '#1',
+          'labels': list([
+          ]),
+          'priority': None,
+          'reminders': list([
+          ]),
+          'title': 'Bread',
+        }),
+      ]),
+    }),
+    'todo.john_inbox': dict({
+      'tasks': list([
+        dict({
+          'description': 'Kitchen',
+          'done': False,
+          'due': '2026-12-11T09:00:00+01:00',
+          'id': 2,
+          'identifier': '#2',
+          'labels': list([
+            'home',
+          ]),
+          'priority': None,
+          'reminders': list([
+            '2026-12-11T08:00:00+01:00',
+          ]),
+          'title': 'Water all plants',
+        }),
+        dict({
+          'description': None,
+          'done': False,
+          'due': None,
+          'id': 4,
+          'identifier': '#4',
+          'labels': list([
+          ]),
+          'priority': None,
+          'reminders': list([
+          ]),
+          'title': 'Pay invoice',
+        }),
+        dict({
+          'description': None,
+          'done': False,
+          'due': None,
+          'id': 3,
+          'identifier': '#3',
+          'labels': list([
+          ]),
+          'priority': None,
+          'reminders': list([
+          ]),
+          'title': 'Call plumber',
+        }),
+        dict({
+          'description': None,
+          'done': True,
+          'due': None,
+          'id': 1,
+          'identifier': '#1',
+          'labels': list([
+          ]),
+          'priority': None,
+          'reminders': list([
+          ]),
+          'title': 'Buy milk',
+        }),
+      ]),
+    }),
+  })
+# ---

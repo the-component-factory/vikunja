@@ -53,6 +53,20 @@ Creates a task in the project of a Vikunja todo list. It has the fields of the *
 
 The API token needs the **labels** permissions read_all and create, and the **tasks_labels** permission create, to add labels.
 
+### Get tasks (`vikunja.get_tasks`)
+
+Returns the tasks of Vikunja todo lists. Each task has its ID, identifier, title, description, done state, due date, priority, labels and reminders. Use it in a script or an automation, for example to read the labels of the tasks that are due today.
+
+### Update task (`vikunja.update_task`)
+
+Changes a task of a Vikunja todo list. Give the ID or the title of the task, and at least one of these fields:
+
+- **Priority**: low, medium, high, urgent or do now.
+- **Labels**: the titles of all labels of the task. Labels that are not in the list are removed from the task. An empty list removes all labels.
+- **Reminders**: all dates and times at which Vikunja reminds you of the task. An empty list removes all reminders.
+
+To change labels, the API token also needs the **tasks_labels** permission update_bulk.
+
 The integration polls Vikunja every minute. It also adds a webhook to each project in Vikunja, so that a change shows at once. See [Webhooks](#webhooks). Home Assistant adds a todo list for a new project, and removes the todo list of a project that you delete or archive. When you rename a project, the todo list gets the new name.
 
 ## Installation
