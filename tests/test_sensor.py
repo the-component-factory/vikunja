@@ -1,16 +1,22 @@
 """Tests for the Vikunja sensor platform."""
 
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, patch
 from zoneinfo import ZoneInfo
 
+from aiovikunja import VikunjaAuthenticationError, VikunjaError
 from freezegun.api import FrozenDateTimeFactory
-from homeassistant.const import Platform
+from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
+from homeassistant.const import STATE_UNAVAILABLE, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 import pytest
-from pytest_homeassistant.common import MockConfigEntry, snapshot_platform
+from pytest_homeassistant.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+    snapshot_platform,
+)
 from syrupy.assertion import SnapshotAssertion
 
 from . import setup_integration
@@ -18,6 +24,7 @@ from .conftest import load_tasks
 
 OVERDUE = "sensor.john_overdue_tasks"
 DUE_TODAY = "sensor.john_tasks_due_today"
+NOTIFICATIONS = "sensor.john_unread_notifications"
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 
 
@@ -67,3 +74,37 @@ async def test_counts(
     assert state.state == "3"
     assert (state := hass.states.get(DUE_TODAY))
     assert state.state == "2"
+
+
+async def test_notifications_error(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Test that the todo lists work without access to the notifications."""
+    mock_vikunja_client.get_notifications.side_effect = VikunjaError("Forbidden")
+    await setup_integration(hass, mock_config_entry)
+    assert mock_config_entry.state is ConfigEntryState.LOADED
+    state = hass.states.get(NOTIFICATIONS)
+    assert state
+    assert state.state == STATE_UNAVAILABLE
+
+    mock_vikunja_client.get_notifications.side_effect = None
+    freezer.tick(timedelta(minutes=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    state = hass.states.get(NOTIFICATIONS)
+    assert state
+    assert state.state == "1"
+
+
+async def test_notifications_auth_error(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+) -> None:
+    """Test that a rejected token starts a reauthentication."""
+    mock_vikunja_client.get_notifications.side_effect = VikunjaAuthenticationError
+    await setup_integration(hass, mock_config_entry)
+    assert any(mock_config_entry.async_get_active_flows(hass, {SOURCE_REAUTH}))

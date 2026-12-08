@@ -5,6 +5,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from aiovikunja import (
+    Notification,
     Project,
     Task,
     VikunjaAuthenticationError,
@@ -34,6 +35,7 @@ class VikunjaData:
     """The runtime data of a config entry."""
 
     coordinator: VikunjaCoordinator
+    notifications: VikunjaNotificationCoordinator
     webhooks: VikunjaWebhooks
 
 
@@ -131,3 +133,38 @@ class VikunjaCoordinator(DataUpdateCoordinator[dict[int, ProjectData]]):
         if (view := project.list_view) is None:
             return []
         return await self.client.get_view_tasks(project.id, view.id)
+
+
+class VikunjaNotificationCoordinator(DataUpdateCoordinator[list[Notification]]):
+    """Poll the notifications of the Vikunja user.
+
+    A separate coordinator keeps the todo lists working for an API token
+    without the notifications permission.
+    """
+
+    config_entry: VikunjaConfigEntry
+
+    def __init__(
+        self, hass: HomeAssistant, entry: VikunjaConfigEntry, client: VikunjaClient
+    ) -> None:
+        """Initialize the coordinator."""
+        super().__init__(
+            hass,
+            LOGGER,
+            config_entry=entry,
+            name=f"{DOMAIN}_notifications",
+            update_interval=timedelta(minutes=1),
+        )
+        self.client = client
+
+    async def _async_update_data(self) -> list[Notification]:
+        try:
+            return await self.client.get_notifications()
+        except VikunjaAuthenticationError as err:
+            raise ConfigEntryAuthFailed(
+                translation_domain=DOMAIN, translation_key="invalid_auth"
+            ) from err
+        except VikunjaError as err:
+            raise UpdateFailed(
+                translation_domain=DOMAIN, translation_key="update_failed"
+            ) from err

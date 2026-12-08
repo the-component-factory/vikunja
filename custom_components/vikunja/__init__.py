@@ -20,7 +20,12 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN
-from .coordinator import VikunjaConfigEntry, VikunjaCoordinator, VikunjaData
+from .coordinator import (
+    VikunjaConfigEntry,
+    VikunjaCoordinator,
+    VikunjaData,
+    VikunjaNotificationCoordinator,
+)
 from .services import async_setup_services
 from .webhook import VikunjaWebhooks
 
@@ -46,10 +51,15 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: VikunjaConfigEntry) -> bool:
     """Set up Vikunja from a config entry."""
-    coordinator = VikunjaCoordinator(hass, entry, create_client(hass, entry.data))
+    client = create_client(hass, entry.data)
+    coordinator = VikunjaCoordinator(hass, entry, client)
     await coordinator.async_config_entry_first_refresh()
+    notifications = VikunjaNotificationCoordinator(hass, entry, client)
+    # An error leaves the notification sensor unavailable, but does not stop
+    # the setup.
+    await notifications.async_refresh()
     webhooks = VikunjaWebhooks(hass, entry, coordinator)
-    entry.runtime_data = VikunjaData(coordinator, webhooks)
+    entry.runtime_data = VikunjaData(coordinator, notifications, webhooks)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await webhooks.async_setup()
     return True

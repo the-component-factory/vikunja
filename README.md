@@ -24,10 +24,11 @@ Each project also has a calendar with the tasks that have dates:
 
 The calendar is on while an event is active.
 
-The account has two sensors:
+The account has three sensors:
 
 - **Overdue tasks**: the open tasks with a due date in the past. A task with a due date without a time is overdue from the next day.
 - **Tasks due today**: the open tasks that are due today.
+- **Unread notifications**: the Vikunja notifications that you did not read, for example about a comment or a reminder. It needs the **notifications** permission read_all. Without it, the sensor is unavailable and the rest of the integration works.
 
 Each project also has an event entity. It fires when Vikunja sends a [webhook](#webhooks) about a task of the project. The event types are:
 

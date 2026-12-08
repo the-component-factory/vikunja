@@ -11,6 +11,9 @@
       },
       "tasks_due_today": {
         "default": "mdi:calendar-today"
+      },
+      "unread_notifications": {
+        "default": "mdi:bell-outline"
       }
     }
   },

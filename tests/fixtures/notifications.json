@@ -1,0 +1,22 @@
+[
+  {
+    "id": 2,
+    "notification": {
+      "doer": {"id": 1, "name": "", "username": "john"},
+      "task": {"id": 2, "title": "Water all plants"},
+      "comment": {"id": 1, "comment": "<p>Done at 14:32</p>"}
+    },
+    "name": "task.comment",
+    "read_at": "0001-01-01T00:00:00Z",
+    "created": "2026-12-08T14:32:00+01:00"
+  },
+  {
+    "id": 1,
+    "notification": {
+      "task": {"id": 2, "title": "Water all plants"}
+    },
+    "name": "task.reminder",
+    "read_at": "2026-12-08T10:00:00+01:00",
+    "created": "2026-12-08T09:00:00+01:00"
+  }
+]
