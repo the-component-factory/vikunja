@@ -78,5 +78,52 @@
     "update_failed": {
       "message": "An error occurred while fetching data from Vikunja."
     }
+  },
+  "selector": {
+    "priority": {
+      "options": {
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High",
+        "urgent": "Urgent",
+        "do_now": "Do now"
+      }
+    }
+  },
+  "services": {
+    "create_task": {
+      "name": "Create task",
+      "description": "Creates a task in a Vikunja project, with a priority, labels and reminders.",
+      "fields": {
+        "item": {
+          "name": "Title",
+          "description": "The title of the task."
+        },
+        "description": {
+          "name": "Description",
+          "description": "The description of the task, in Markdown."
+        },
+        "due_date": {
+          "name": "Due date",
+          "description": "The day on which the task is due."
+        },
+        "due_datetime": {
+          "name": "Due date and time",
+          "description": "The date and time at which the task is due."
+        },
+        "priority": {
+          "name": "Priority",
+          "description": "The priority of the task."
+        },
+        "labels": {
+          "name": "Labels",
+          "description": "The titles of the labels to add. Vikunja creates a label that does not exist yet."
+        },
+        "reminders": {
+          "name": "Reminders",
+          "description": "The dates and times at which Vikunja reminds you of the task."
+        }
+      }
+    }
   }
 }

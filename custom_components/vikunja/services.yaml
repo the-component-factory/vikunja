@@ -1,0 +1,44 @@
+create_task:
+  target:
+    entity:
+      integration: vikunja
+      domain: todo
+  fields:
+    item:
+      required: true
+      example: "Replace the filter of the air purifier"
+      selector:
+        text:
+    description:
+      example: "Use the filter from the **storage room**."
+      selector:
+        text:
+          multiline: true
+    due_date:
+      example: "2026-12-17"
+      selector:
+        date:
+    due_datetime:
+      example: "2026-12-17 13:30:00"
+      selector:
+        datetime:
+    priority:
+      selector:
+        select:
+          translation_key: priority
+          options:
+            - low
+            - medium
+            - high
+            - urgent
+            - do_now
+    labels:
+      example: "Home"
+      selector:
+        text:
+          multiple: true
+    reminders:
+      example: "2026-12-17 09:00:00"
+      selector:
+        text:
+          multiple: true
