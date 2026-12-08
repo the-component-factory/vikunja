@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta
 from unittest.mock import AsyncMock
 
-from aiovikunja import Label, RepeatMode, Task, TaskPriority, VikunjaError
+from aiovikunja import Label, RepeatMode, Task, TaskPriority, User, VikunjaError
 from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -313,3 +313,70 @@ async def test_add_comment_error(
             blocking=True,
         )
     assert exc_info.value.translation_key == "command_failed"
+
+
+async def test_assignees(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+    created_task: Task,
+) -> None:
+    """Test assigning a new task and removing all assignees of a task."""
+    mock_vikunja_client.create_task.return_value = created_task
+    mock_vikunja_client.search_users.return_value = [
+        User(id=3, username="johnny", name="Johnny"),
+        User(id=1, username="john", name="John"),
+    ]
+    await setup_integration(hass, mock_config_entry)
+    await hass.services.async_call(
+        DOMAIN,
+        "create_task",
+        {"item": "Replace the filter", "assignees": ["John"]},
+        target={ATTR_ENTITY_ID: GROCERIES},
+        blocking=True,
+    )
+    mock_vikunja_client.search_users.assert_called_once_with("John")
+    mock_vikunja_client.set_task_assignees.assert_called_once_with(created_task.id, [1])
+
+    mock_vikunja_client.set_task_assignees.reset_mock()
+    await hass.services.async_call(
+        DOMAIN,
+        "update_task",
+        {"item": "2", "assignees": []},
+        target={ATTR_ENTITY_ID: INBOX},
+        blocking=True,
+    )
+    mock_vikunja_client.update_task.assert_not_called()
+    mock_vikunja_client.set_task_assignees.assert_called_once_with(2, [])
+
+
+@pytest.mark.parametrize(
+    ("action", "data"),
+    [
+        ("create_task", {"item": "Replace the filter"}),
+        ("update_task", {"item": "2", "priority": "low"}),
+    ],
+)
+async def test_assignee_not_found(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+    action: str,
+    data: dict[str, str],
+) -> None:
+    """Test that an unknown user stops the action before any change."""
+    mock_vikunja_client.search_users.return_value = [
+        User(id=3, username="johnny", name="Johnny")
+    ]
+    await setup_integration(hass, mock_config_entry)
+    with pytest.raises(ServiceValidationError) as exc_info:
+        await hass.services.async_call(
+            DOMAIN,
+            action,
+            {**data, "assignees": ["john"]},
+            target={ATTR_ENTITY_ID: INBOX},
+            blocking=True,
+        )
+    assert exc_info.value.translation_key == "user_not_found"
+    mock_vikunja_client.create_task.assert_not_called()
+    mock_vikunja_client.update_task.assert_not_called()

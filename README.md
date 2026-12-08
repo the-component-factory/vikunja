@@ -55,6 +55,7 @@ Creates a task in the project of a Vikunja todo list. It has the fields of the *
 - **Labels**: the titles of the labels to add. A title matches an existing label without regard to case. Vikunja creates a label that does not exist yet.
 - **Reminders**: the dates and times at which Vikunja reminds you of the task.
 - **Repeat interval** and **Repeat mode**: see [Repeating tasks](#repeating-tasks).
+- **Assignees**: the usernames of the users to assign the task to.
 
 The API token needs the **labels** permissions read_all and create, and the **tasks_labels** permission create, to add labels.
 
@@ -82,7 +83,7 @@ data:
 
 ### Get tasks (`vikunja.get_tasks`)
 
-Returns the tasks of Vikunja todo lists. Each task has its ID, identifier, title, description, done state, due date, priority, labels, reminders and repeats. `repeat_interval` is in seconds, and `repeat_mode` is empty for a task that does not repeat. Use it in a script or an automation, for example to read the labels of the tasks that are due today.
+Returns the tasks of Vikunja todo lists. Each task has its ID, identifier, title, description, done state, due date, priority, labels, assignees, reminders and repeats. The assignees are usernames. `repeat_interval` is in seconds, and `repeat_mode` is empty for a task that does not repeat. Use it in a script or an automation, for example to read the labels of the tasks that are due today.
 
 ### Update task (`vikunja.update_task`)
 
@@ -92,8 +93,9 @@ Changes a task of a Vikunja todo list. Give the ID or the title of the task, and
 - **Labels**: the titles of all labels of the task. Labels that are not in the list are removed from the task. An empty list removes all labels.
 - **Reminders**: all dates and times at which Vikunja reminds you of the task. An empty list removes all reminders.
 - **Repeat interval** and **Repeat mode**: see [Repeating tasks](#repeating-tasks). An interval of zero stops the repeats.
+- **Assignees**: the usernames of all users that the task is assigned to. An empty list removes all assignees.
 
-To change labels, the API token also needs the **tasks_labels** permission update_bulk.
+To change labels, the API token also needs the **tasks_labels** permission update_bulk. To assign users, it needs the **other** permission users and the **tasks_assignees** permission update_bulk. A user must have access to the project of the task.
 
 The integration polls Vikunja every minute. It also adds a webhook to each project in Vikunja, so that a change shows at once. See [Webhooks](#webhooks). Home Assistant adds a todo list for a new project, and removes the todo list of a project that you delete or archive. When you rename a project, the todo list gets the new name.
 

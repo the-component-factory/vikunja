@@ -24,6 +24,7 @@ class VikunjaService(StrEnum):
 class VikunjaServiceArgument(StrEnum):
     """Action field names for Vikunja."""
 
+    ASSIGNEES = "assignees"
     COMMENT = "comment"
     DESCRIPTION = "description"
     DUE_DATE = "due_date"
@@ -69,6 +70,10 @@ TASK_FIELDS = {
     probatio.Optional(VikunjaServiceArgument.REMINDERS): probatio.All(
         probatio.EnsureList(), [probatio.All(cv.datetime, dt_util.as_local)]
     ),
+    probatio.Optional(VikunjaServiceArgument.ASSIGNEES): probatio.All(
+        probatio.EnsureList(),
+        [probatio.All(cv.string, str.strip, probatio.NonEmpty())],
+    ),
     # Zero stops the repeats.
     probatio.Optional(VikunjaServiceArgument.REPEAT_INTERVAL): cv.positive_time_period,
     probatio.Optional(VikunjaServiceArgument.REPEAT_MODE): probatio.All(
@@ -111,6 +116,7 @@ SERVICE_UPDATE_TASK_SCHEMA = probatio.All(
         }
     ),
     cv.has_at_least_one_key(
+        VikunjaServiceArgument.ASSIGNEES.value,
         VikunjaServiceArgument.PRIORITY.value,
         VikunjaServiceArgument.LABELS.value,
         VikunjaServiceArgument.REMINDERS.value,

@@ -109,6 +109,9 @@
     },
     "update_failed": {
       "message": "An error occurred while fetching data from Vikunja."
+    },
+    "user_not_found": {
+      "message": "Vikunja has no user with the username {username}."
     }
   },
   "selector": {
@@ -146,7 +149,7 @@
     },
     "create_task": {
       "name": "Create task",
-      "description": "Creates a task in a Vikunja project, with a priority, labels, reminders and repeats.",
+      "description": "Creates a task in a Vikunja project, with a priority, labels, assignees, reminders and repeats.",
       "fields": {
         "item": {
           "name": "Title",
@@ -183,16 +186,20 @@
         "repeat_mode": {
           "name": "Repeat mode",
           "description": "How the dates of the task move when it is done: by the interval from the due date, by one month, or by the interval from the moment that you complete it."
+        },
+        "assignees": {
+          "name": "Assignees",
+          "description": "The usernames of the users to assign the task to."
         }
       }
     },
     "get_tasks": {
       "name": "Get tasks",
-      "description": "Returns the tasks of Vikunja todo lists, with their priority, labels, reminders and repeats."
+      "description": "Returns the tasks of Vikunja todo lists, with their priority, labels, assignees, reminders and repeats."
     },
     "update_task": {
       "name": "Update task",
-      "description": "Changes the priority, the labels, the reminders or the repeats of a Vikunja task.",
+      "description": "Changes the priority, the labels, the assignees, the reminders or the repeats of a Vikunja task.",
       "fields": {
         "item": {
           "name": "Task",
@@ -217,6 +224,10 @@
         "repeat_mode": {
           "name": "Repeat mode",
           "description": "How the dates of the task move when it is done: by the interval from the due date, by one month, or by the interval from the moment that you complete it."
+        },
+        "assignees": {
+          "name": "Assignees",
+          "description": "The usernames of all users that the task is assigned to. An empty list removes all assignees."
         }
       }
     }

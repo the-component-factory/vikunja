@@ -86,6 +86,7 @@ def _task_response(task: Task) -> dict[str, Any]:
         "due": due.isoformat() if due else None,
         "priority": PRIORITY_NAMES.get(task.priority),
         "labels": [label.title for label in task.labels],
+        "assignees": [user.username for user in task.assignees],
         "reminders": [
             dt_util.as_local(reminder).isoformat() for reminder in task.reminders
         ],
@@ -97,6 +98,26 @@ def _task_response(task: Task) -> dict[str, Any]:
 def _repeats(task: Task) -> bool:
     """Return if Vikunja repeats a task when it is done."""
     return bool(task.repeat_after) or task.repeat_mode is RepeatMode.MONTHLY
+
+
+async def _async_get_user_ids(client: VikunjaClient, usernames: list[str]) -> list[int]:
+    """Return the IDs of the users with these usernames."""
+    user_ids = []
+    for username in usernames:
+        # The search also matches names and parts of usernames.
+        users = await client.search_users(username)
+        user = next(
+            (user for user in users if user.username.casefold() == username.casefold()),
+            None,
+        )
+        if user is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="user_not_found",
+                translation_placeholders={"username": username},
+            )
+        user_ids.append(user.id)
+    return user_ids
 
 
 async def _async_get_labels(client: VikunjaClient, titles: list[str]) -> list[Label]:
@@ -171,10 +192,13 @@ class VikunjaTodoListEntity(VikunjaProjectEntity, TodoListEntity):
         reminders: list[datetime] | None = None,
         repeat_interval: timedelta | None = None,
         repeat_mode: RepeatMode | None = None,
+        assignees: list[str] | None = None,
     ) -> None:
         """Create a task with the fields that the todo actions do not have."""
         client = self.coordinator.client
         try:
+            # Check the users before the task exists.
+            user_ids = await _async_get_user_ids(client, assignees or [])
             task = await client.create_task(
                 self.project_id,
                 item,
@@ -188,6 +212,8 @@ class VikunjaTodoListEntity(VikunjaProjectEntity, TodoListEntity):
             if labels:
                 for label in await _async_get_labels(client, labels):
                     await client.add_label_to_task(task.id, label.id)
+            if user_ids:
+                await client.set_task_assignees(task.id, user_ids)
         except VikunjaError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="command_failed"
@@ -209,6 +235,7 @@ class VikunjaTodoListEntity(VikunjaProjectEntity, TodoListEntity):
         reminders: list[datetime] | None = None,
         repeat_interval: timedelta | None = None,
         repeat_mode: RepeatMode | None = None,
+        assignees: list[str] | None = None,
     ) -> None:
         """Change the fields of a task that the todo actions do not have."""
         task = self._find_task(item)
@@ -223,6 +250,12 @@ class VikunjaTodoListEntity(VikunjaProjectEntity, TodoListEntity):
             changes["repeat_mode"] = repeat_mode
         client = self.coordinator.client
         try:
+            # Check the users before the task changes.
+            user_ids = (
+                await _async_get_user_ids(client, assignees)
+                if assignees is not None
+                else None
+            )
             if changes:
                 await client.update_task(task.id, **changes)
             if labels is not None:
@@ -230,6 +263,8 @@ class VikunjaTodoListEntity(VikunjaProjectEntity, TodoListEntity):
                     task.id,
                     [label.id for label in await _async_get_labels(client, labels)],
                 )
+            if user_ids is not None:
+                await client.set_task_assignees(task.id, user_ids)
         except VikunjaError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="command_failed"

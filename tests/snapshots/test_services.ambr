@@ -4,6 +4,8 @@
     'todo.john_groceries': dict({
       'tasks': list([
         dict({
+          'assignees': list([
+          ]),
           'description': None,
           'done': False,
           'due': None,
@@ -23,6 +25,8 @@
     'todo.john_inbox': dict({
       'tasks': list([
         dict({
+          'assignees': list([
+          ]),
           'description': 'Kitchen',
           'done': False,
           'due': '2026-12-11T09:00:00+01:00',
@@ -40,6 +44,8 @@
           'title': 'Water all plants',
         }),
         dict({
+          'assignees': list([
+          ]),
           'description': None,
           'done': False,
           'due': None,
@@ -55,6 +61,8 @@
           'title': 'Pay invoice',
         }),
         dict({
+          'assignees': list([
+          ]),
           'description': None,
           'done': False,
           'due': None,
@@ -70,6 +78,8 @@
           'title': 'Call plumber',
         }),
         dict({
+          'assignees': list([
+          ]),
           'description': None,
           'done': True,
           'due': None,
