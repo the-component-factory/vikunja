@@ -72,6 +72,9 @@
     "invalid_auth": {
       "message": "Vikunja rejected the API token."
     },
+    "no_list_view": {
+      "message": "The project has no list view in Vikunja. Add a list view to the project to move tasks."
+    },
     "update_failed": {
       "message": "An error occurred while fetching data from Vikunja."
     }

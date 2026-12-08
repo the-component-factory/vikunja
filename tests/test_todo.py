@@ -27,6 +27,7 @@ from pytest_homeassistant.common import (
     async_fire_time_changed,
     snapshot_platform,
 )
+from pytest_homeassistant.typing import WebSocketGenerator
 from syrupy.assertion import SnapshotAssertion
 
 from . import setup_integration
@@ -205,6 +206,64 @@ async def test_delete_items(
         blocking=True,
     )
     assert mock_vikunja_client.delete_task.call_args_list == [call(3), call(4)]
+
+
+@pytest.mark.parametrize(
+    ("uid", "previous_uid", "position"),
+    [
+        pytest.param("3", None, 2048.0, id="first"),
+        pytest.param("2", "4", 12288.0, id="between"),
+        pytest.param("2", "3", 49152.0, id="last"),
+        pytest.param("4", "1", 49152.0, id="after_done_task"),
+    ],
+)
+async def test_move_item(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+    hass_ws_client: WebSocketGenerator,
+    uid: str,
+    previous_uid: str | None,
+    position: float,
+) -> None:
+    """Test moving a task in the list view."""
+    await setup_integration(hass, mock_config_entry)
+    client = await hass_ws_client(hass)
+    message = {"type": "todo/item/move", "entity_id": INBOX, "uid": uid}
+    if previous_uid is not None:
+        message["previous_uid"] = previous_uid
+    await client.send_json_auto_id(message)
+    response = await client.receive_json()
+    assert response["success"]
+    mock_vikunja_client.set_task_position.assert_called_once_with(
+        int(uid), 1, position
+    )
+
+
+@pytest.mark.parametrize("change", ["no_list_view", "vikunja_error"])
+async def test_move_item_errors(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+    hass_ws_client: WebSocketGenerator,
+    snapshot: SnapshotAssertion,
+    change: str,
+) -> None:
+    """Test that a move fails without a list view or on a Vikunja error."""
+    if change == "no_list_view":
+        mock_vikunja_client.get_projects.return_value = [
+            replace(project, views=[]) for project in load_projects()
+        ]
+    else:
+        mock_vikunja_client.set_task_position.side_effect = VikunjaError
+    await setup_integration(hass, mock_config_entry)
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id(
+        {"type": "todo/item/move", "entity_id": INBOX, "uid": "3"}
+    )
+    response = await client.receive_json()
+    assert not response["success"]
+    assert response["error"] == snapshot
 
 
 @pytest.mark.parametrize(
