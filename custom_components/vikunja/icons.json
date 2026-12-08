@@ -4,6 +4,14 @@
       "task": {
         "default": "mdi:checkbox-marked-circle-outline"
       }
+    },
+    "sensor": {
+      "overdue_tasks": {
+        "default": "mdi:calendar-alert"
+      },
+      "tasks_due_today": {
+        "default": "mdi:calendar-today"
+      }
     }
   },
   "services": {
