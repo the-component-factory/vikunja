@@ -1,4 +1,11 @@
 {
+  "entity": {
+    "event": {
+      "task": {
+        "default": "mdi:checkbox-marked-circle-outline"
+      }
+    }
+  },
   "services": {
     "create_task": {
       "service": "mdi:checkbox-marked-circle-plus-outline"

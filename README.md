@@ -22,6 +22,18 @@ Each project also has a calendar with the tasks that have dates:
 
 The calendar is on while an event is active.
 
+Each project also has an event entity. It fires when Vikunja sends a [webhook](#webhooks) about a task of the project. The event types are:
+
+- **Created**: a task was added.
+- **Updated**: a task changed.
+- **Completed**: an open task was marked as done.
+- **Deleted**: a task was moved to the trash.
+- **Restored**: a task came back from the trash.
+- **Reminder**: a reminder of a task fired.
+- **Overdue**: a task became overdue.
+
+The event has the attributes `task_id`, `identifier`, `title`, `done` and `due`. The event entities need working webhooks.
+
 ## Actions
 
 ### Create task (`vikunja.create_task`)
@@ -166,6 +178,25 @@ automation:
       - action: notify.notify
         data:
           message: "{{ trigger.calendar_event.summary }} is due."
+```
+
+### Send a notification when a task reminder fires
+
+```yaml
+automation:
+  - alias: "Notify on a Vikunja reminder"
+    triggers:
+      - trigger: state
+        entity_id: event.john_inbox
+    conditions:
+      - condition: state
+        entity_id: event.john_inbox
+        attribute: event_type
+        state: reminder
+    actions:
+      - action: notify.notify
+        data:
+          message: "Reminder: {{ trigger.to_state.attributes.title }}"
 ```
 
 ### Send a notification when the inbox gets full

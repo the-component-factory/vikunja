@@ -6,23 +6,43 @@ import secrets
 
 from aiohttp.hdrs import METH_POST
 from aiohttp.web import Request, Response
-from aiovikunja import SIGNATURE_HEADER, VikunjaError, verify_webhook_signature
+from aiovikunja import (
+    SIGNATURE_HEADER,
+    Task,
+    VikunjaError,
+    WebhookEvent,
+    verify_webhook_signature,
+)
 from homeassistant.components import cloud, webhook
 from homeassistant.const import CONF_WEBHOOK_ID
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 
 from .const import DOMAIN, LOGGER
 from .coordinator import VikunjaConfigEntry, VikunjaCoordinator
 
 # The events that change the todo lists and the calendars.
-EVENTS = [
-    "task.created",
-    "task.updated",
-    "task.deleted",
-    "project.updated",
-    "project.deleted",
-]
+# The event type of the event entities for each Vikunja task event. An
+# update that marks an open task as done is a "completed" event.
+TASK_EVENT_TYPES = {
+    "task.created": "created",
+    "task.updated": "updated",
+    "task.deleted": "deleted",
+    "task.restored": "restored",
+    "task.reminder.fired": "reminder",
+    "task.overdue": "overdue",
+}
+
+# The events that change the todo lists and the calendars, and the events of
+# the event entities.
+EVENTS = [*TASK_EVENT_TYPES, "project.updated", "project.deleted"]
+
+
+def task_event_signal(entry_id: str) -> str:
+    """Return the dispatcher signal for the task events of a config entry."""
+    return f"{DOMAIN}_{entry_id}_task_event"
+
 
 # The time that Vikunja gets to deliver a test webhook.
 TEST_TIMEOUT = 10
@@ -164,8 +184,33 @@ class VikunjaWebhooks:
             LOGGER.debug("Ignoring a webhook request with a wrong signature")
             return Response(status=401)
         self._received.set()
+        self._async_dispatch_task_event(body)
         await self._coordinator.async_request_refresh()
         return None
+
+    @callback
+    def _async_dispatch_task_event(self, body: bytes) -> None:
+        """Send a task event to the event entity of the project of the task."""
+        try:
+            event = WebhookEvent.from_json(body)
+            if (event_type := TASK_EVENT_TYPES.get(event.event_name)) is None:
+                return
+            task = Task.from_dict(event.data["task"])
+        except LookupError, ValueError:
+            LOGGER.debug("Ignoring a webhook request without a valid task")
+            return
+        # Compare with the data before the refresh, which has the old task.
+        project_data = self._coordinator.data.get(task.project_id)
+        old = project_data.tasks.get(task.id) if project_data else None
+        if event_type == "updated" and task.done and old and not old.done:
+            event_type = "completed"
+        async_dispatcher_send(
+            self._hass,
+            task_event_signal(self._entry.entry_id),
+            task.project_id,
+            event_type,
+            task,
+        )
 
     @callback
     def _async_projects_updated(self) -> None:

@@ -17,9 +17,7 @@ rules:
   docs-triggers:
     status: exempt
     comment: The integration does not provide triggers.
-  entity-event-setup:
-    status: exempt
-    comment: Entities do not subscribe to events.
+  entity-event-setup: done
   entity-unique-id: done
   has-entity-name: done
   runtime-data: done
@@ -64,16 +62,16 @@ rules:
     comment: Each config entry has one service device. Projects are entities, which the integration adds and removes.
   entity-category:
     status: exempt
-    comment: The todo entities are primary entities.
+    comment: The todo, calendar and event entities are primary entities.
   entity-device-class:
     status: exempt
-    comment: Todo entities have no device class.
+    comment: Todo, calendar and event entities have no device class.
   entity-disabled-by-default:
     status: exempt
-    comment: Each todo entity is a project that the user made.
+    comment: Each entity is a project that the user made.
   entity-translations:
     status: exempt
-    comment: The todo entities use the title of the project as their name.
+    comment: The entities use the title of the project as their name.
   exception-translations: done
   icon-translations: done
   reconfiguration-flow: done

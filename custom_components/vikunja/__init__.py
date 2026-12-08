@@ -24,7 +24,7 @@ from .coordinator import VikunjaConfigEntry, VikunjaCoordinator
 from .services import async_setup_services
 from .webhook import VikunjaWebhooks
 
-PLATFORMS = [Platform.CALENDAR, Platform.TODO]
+PLATFORMS = [Platform.CALENDAR, Platform.EVENT, Platform.TODO]
 
 CONFIG_SCHEMA = cv.empty_config_schema(DOMAIN)
 
