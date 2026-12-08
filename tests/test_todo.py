@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, call, patch
 
-from aiovikunja import VikunjaError
+from aiovikunja import VikunjaError, VikunjaNotFoundError
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.todo import (
     ATTR_DESCRIPTION,
@@ -362,6 +362,29 @@ async def test_dynamic_projects(
     mock_vikunja_client.get_projects.return_value = [inbox, groceries]
     await _poll(hass, freezer)
     assert hass.states.get(GROCERIES).state == "1"
+
+
+async def test_project_deleted_during_update(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+    entity_registry: er.EntityRegistry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Test that a project deleted during an update does not fail the update."""
+    await setup_integration(hass, mock_config_entry)
+    view_tasks = mock_vikunja_client.get_view_tasks.side_effect
+
+    def get_view_tasks(project_id: int, view_id: int) -> Any:
+        if project_id == 2:
+            raise VikunjaNotFoundError
+        return view_tasks(project_id, view_id)
+
+    mock_vikunja_client.get_view_tasks.side_effect = get_view_tasks
+    await _poll(hass, freezer)
+    assert hass.states.get(GROCERIES) is None
+    assert entity_registry.async_get(GROCERIES) is None
+    assert hass.states.get(INBOX).state == "3"
 
 
 async def test_project_renamed(
