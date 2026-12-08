@@ -292,7 +292,8 @@ class VikunjaWebhooks:
             top_level = {
                 project_id
                 for project_id, project_data in projects.items()
-                if project_data.project.parent_project_id not in projects
+                if not project_data.project.is_pseudo_project
+                and project_data.project.parent_project_id not in projects
             }
             # Vikunja deletes the webhooks of a deleted project.
             for project_id in set(self._webhooks) - top_level:

@@ -34,6 +34,15 @@ def load_view_tasks() -> list[Task]:
     return [Task.from_dict(item) for item in items]
 
 
+def load_filter_tasks() -> list[Task]:
+    """Return the tasks of the list view of the saved filter.
+
+    A filter view shows the tasks of several projects, in its own order.
+    """
+    tasks = {task.id: task for task in load_tasks()}
+    return [tasks[5], tasks[2]]
+
+
 def load_tasks() -> list[Task]:
     """Return the open tasks from the fixture."""
     items = json.loads((FIXTURES / "tasks.json").read_text())
@@ -67,7 +76,9 @@ def mock_vikunja_client() -> Generator[AsyncMock]:
         client.get_user.return_value = User(id=1, username="john", name="John")
         client.get_projects.return_value = load_projects()
         client.get_tasks.return_value = load_tasks()
-        client.get_view_tasks.return_value = load_view_tasks()
+        client.get_view_tasks.side_effect = lambda project_id, _view_id: (
+            load_filter_tasks() if project_id < 0 else load_view_tasks()
+        )
         yield client
 
 

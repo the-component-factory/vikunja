@@ -36,6 +36,7 @@ from .conftest import load_projects
 
 INBOX = "todo.john_inbox"
 GROCERIES = "todo.john_groceries"
+SAVED_FILTER = "todo.john_my_open_tasks"
 
 
 async def _poll(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
@@ -51,7 +52,7 @@ async def test_entities(
     entity_registry: er.EntityRegistry,
     snapshot: SnapshotAssertion,
 ) -> None:
-    """Test a todo entity for each project, without the saved filter."""
+    """Test a todo entity for each project and each saved filter."""
     with patch("custom_components.vikunja.PLATFORMS", [Platform.TODO]):
         await setup_integration(hass, mock_config_entry)
     await snapshot_platform(hass, entity_registry, snapshot, mock_config_entry.entry_id)
@@ -378,3 +379,42 @@ async def test_project_renamed(
     ]
     await _poll(hass, freezer)
     assert hass.states.get(GROCERIES).attributes["friendly_name"] == "John Shopping"
+
+
+async def test_saved_filter(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+) -> None:
+    """Test a saved filter, which shows the tasks of several projects."""
+    await setup_integration(hass, mock_config_entry)
+    result = await hass.services.async_call(
+        TODO_DOMAIN,
+        TodoServices.GET_ITEMS,
+        target={ATTR_ENTITY_ID: SAVED_FILTER},
+        blocking=True,
+        return_response=True,
+    )
+    assert [item["summary"] for item in result[SAVED_FILTER]["items"]] == [
+        "Bread",
+        "Water all plants",
+    ]
+
+    await hass.services.async_call(
+        TODO_DOMAIN,
+        TodoServices.UPDATE_ITEM,
+        {ATTR_ITEM: "Bread", ATTR_STATUS: "completed"},
+        target={ATTR_ENTITY_ID: SAVED_FILTER},
+        blocking=True,
+    )
+    mock_vikunja_client.update_task.assert_called_once_with(5, title="Bread", done=True)
+
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            TODO_DOMAIN,
+            TodoServices.ADD_ITEM,
+            {ATTR_ITEM: "Cheese"},
+            target={ATTR_ENTITY_ID: SAVED_FILTER},
+            blocking=True,
+        )
+    mock_vikunja_client.create_task.assert_not_called()

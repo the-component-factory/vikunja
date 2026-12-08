@@ -46,7 +46,7 @@ async def test_counts(
     await hass.config.async_set_time_zone("Europe/Amsterdam")
     freezer.move_to(datetime(2026, 12, 8, 12, tzinfo=AMSTERDAM))
     done, task_2, task_3, task_4, task_5 = load_tasks()
-    mock_vikunja_client.get_tasks.return_value = [
+    mock_vikunja_client.get_tasks.return_value = tasks = [
         # Done tasks do not count.
         replace(done, due_date=datetime(2026, 12, 7, 10, tzinfo=AMSTERDAM)),
         # Overdue since yesterday.
@@ -58,6 +58,10 @@ async def test_counts(
         # A due date without a time yesterday: overdue.
         replace(task_5, due_date=datetime(2026, 12, 7, tzinfo=AMSTERDAM)),
     ]
+    # A saved filter shows the same tasks again, which do not count twice.
+    mock_vikunja_client.get_view_tasks.side_effect = lambda project_id, _view_id: (
+        tasks if project_id < 0 else []
+    )
     await setup_integration(hass, mock_config_entry)
     assert (state := hass.states.get(OVERDUE))
     assert state.state == "3"
