@@ -178,5 +178,10 @@
       }),
     ]),
     'version': 'v2.8.0',
+    'webhooks': dict({
+      'delivered': False,
+      'projects': 2,
+      'url_kind': 'internal',
+    }),
   })
 # ---

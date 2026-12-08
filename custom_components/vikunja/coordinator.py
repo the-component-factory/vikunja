@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import timedelta
+from typing import TYPE_CHECKING
 
 from aiovikunja import (
     Project,
@@ -18,11 +19,22 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, LOGGER
 
+if TYPE_CHECKING:
+    from .webhook import VikunjaWebhooks
+
 # The todo lists show the tasks that were done in this period, so that the
 # user can mark them as not done again.
 COMPLETED_TASKS_PERIOD = timedelta(days=7)
 
-type VikunjaConfigEntry = ConfigEntry[VikunjaCoordinator]
+type VikunjaConfigEntry = ConfigEntry[VikunjaData]
+
+
+@dataclass(frozen=True)
+class VikunjaData:
+    """The runtime data of a config entry."""
+
+    coordinator: VikunjaCoordinator
+    webhooks: VikunjaWebhooks
 
 
 @dataclass(frozen=True)

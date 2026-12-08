@@ -40,6 +40,13 @@ def load_tasks() -> list[Task]:
     return [Task.from_dict(item) for item in items]
 
 
+@pytest.fixture(autouse=True)
+def mock_test_timeout() -> Generator[None]:
+    """Let a test of a webhook URL fail at once, unless it got a webhook."""
+    with patch("custom_components.vikunja.webhook.TEST_TIMEOUT", 0):
+        yield
+
+
 @pytest.fixture
 def mock_setup_entry() -> Generator[AsyncMock]:
     """Override async_setup_entry."""

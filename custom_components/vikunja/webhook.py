@@ -3,6 +3,7 @@
 import asyncio
 from contextlib import suppress
 import secrets
+from typing import Any
 
 from aiohttp.hdrs import METH_POST
 from aiohttp.web import Request, Response
@@ -16,13 +17,13 @@ from aiovikunja import (
 from homeassistant.components import cloud, webhook
 from homeassistant.const import CONF_WEBHOOK_ID
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 
 from .const import DOMAIN, LOGGER
 from .coordinator import VikunjaConfigEntry, VikunjaCoordinator
 
-# The events that change the todo lists and the calendars.
 # The event type of the event entities for each Vikunja task event. An
 # update that marks an open task as done is a "completed" event.
 TASK_EVENT_TYPES = {
@@ -47,15 +48,32 @@ def task_event_signal(entry_id: str) -> str:
 # The time that Vikunja gets to deliver a test webhook.
 TEST_TIMEOUT = 10
 
+# Vikunja refused a request to add or test the webhooks.
+ISSUE_WEBHOOKS_FAILED = "webhooks_failed"
+# Vikunja did not deliver the test webhook to any URL.
+ISSUE_WEBHOOKS_UNREACHABLE = "webhooks_unreachable"
+
+
+def _issue_id(issue: str, entry: VikunjaConfigEntry) -> str:
+    return f"{issue}_{entry.entry_id}"
+
+
+@callback
+def async_delete_webhook_issues(hass: HomeAssistant, entry: VikunjaConfigEntry) -> None:
+    """Delete the repair issues of the webhooks of a config entry."""
+    for issue in (ISSUE_WEBHOOKS_FAILED, ISSUE_WEBHOOKS_UNREACHABLE):
+        ir.async_delete_issue(hass, DOMAIN, _issue_id(issue, entry))
+
 
 class VikunjaWebhooks:
     """Keep a Vikunja webhook on each top-level project.
 
     A webhook of a project also sends the events of its child projects. The
     webhooks use the first URL that works, in this order: the internal URL,
-    the external URL and the cloud webhook URL. The coordinator keeps
-    polling, because Vikunja does not send webhooks to private IP addresses
-    by default, and the last URL is used without a test.
+    the external URL and the cloud webhook URL. The last URL stays when its
+    test fails too, with a repair issue. The coordinator keeps polling,
+    because Vikunja does not send webhooks to private IP addresses by
+    default.
     """
 
     def __init__(
@@ -78,6 +96,20 @@ class VikunjaWebhooks:
         self._lock = asyncio.Lock()
         self._received = asyncio.Event()
         self._setup_task: asyncio.Task[None] | None = None
+        # The kind of URL of the webhooks, for the diagnostics.
+        self._url_kind: str | None = None
+        # True or False if Vikunja delivered the test webhook, or None
+        # without a test.
+        self._delivered: bool | None = None
+
+    @property
+    def diagnostics(self) -> dict[str, Any]:
+        """Return the state of the webhooks, without the URL."""
+        return {
+            "url_kind": self._url_kind,
+            "delivered": self._delivered,
+            "projects": len(self._webhooks),
+        }
 
     async def async_setup(self) -> None:
         """Receive webhooks and add them to the projects in Vikunja."""
@@ -99,20 +131,39 @@ class VikunjaWebhooks:
             self._hass, self._async_add_webhooks(), "vikunja_webhooks_setup"
         )
 
-    def _local_urls(self) -> list[str]:
-        """Return the internal URL and the external URL, without the cloud."""
-        urls: list[str] = []
-        for prefer_external in (False, True):
+    def _local_urls(self) -> list[tuple[str, str]]:
+        """Return the internal and the external URL, without the cloud."""
+        urls: dict[str, str] = {}
+        for kind, prefer_external in (("internal", False), ("external", True)):
             with suppress(NoURLAvailableError):
                 url = get_url(
                     self._hass, allow_cloud=False, prefer_external=prefer_external
                 ) + webhook.async_generate_path(self._webhook_id)
-                if url not in urls:
-                    urls.append(url)
-        return urls
+                urls.setdefault(url, kind)
+        return list(urls.items())
+
+    @callback
+    def _async_create_issue(
+        self, issue: str, placeholders: dict[str, str] | None = None
+    ) -> None:
+        ir.async_create_issue(
+            self._hass,
+            DOMAIN,
+            _issue_id(issue, self._entry),
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=issue,
+            translation_placeholders={
+                "title": self._entry.title,
+                **(placeholders or {}),
+            },
+            learn_more_url="https://github.com/the-component-factory/vikunja#webhooks",
+        )
 
     async def _async_add_webhooks(self) -> None:
         """Add the webhooks with the first URL that Vikunja can reach."""
+        # A new setup tests again, for example after a change of the token.
+        async_delete_webhook_issues(self._hass, self._entry)
         urls = self._local_urls()
         use_cloud = cloud.async_active_subscription(self._hass)
         if not urls and not use_cloud:
@@ -121,9 +172,9 @@ class VikunjaWebhooks:
                 " Vikunja show after the next poll"
             )
             return
-        for index, url in enumerate(urls):
+        for index, (url, kind) in enumerate(urls):
             last = index == len(urls) - 1 and not use_cloud
-            if await self._async_try_url(url, test=not last):
+            if await self._async_try_url(url, kind, last=last):
                 break
         else:
             try:
@@ -136,36 +187,50 @@ class VikunjaWebhooks:
                     " Cloud is not connected. Changes in Vikunja show after the"
                     " next poll"
                 )
+                self._async_create_issue(ISSUE_WEBHOOKS_UNREACHABLE)
                 return
-            await self._async_try_url(url, test=False)
+            await self._async_try_url(url, "cloud", last=True)
         self._entry.async_on_unload(
             self._coordinator.async_add_listener(self._async_projects_updated)
         )
 
-    async def _async_try_url(self, url: str, *, test: bool) -> bool:
+    async def _async_try_url(self, url: str, kind: str, *, last: bool) -> bool:
         """Add the webhooks with a URL. Return False to try the next URL."""
         self._url = url
-        await self._async_sync()
+        self._url_kind = kind
         # When Vikunja refuses webhooks, another URL does not help.
-        if self._url is None or not test or await self._async_test():
+        if not await self._async_sync():
+            return True
+        self._delivered = await self._async_test()
+        if self._delivered:
+            return True
+        if last:
+            # Without a test, the last URL is the best guess.
+            if self._delivered is False:
+                self._async_create_issue(ISSUE_WEBHOOKS_UNREACHABLE)
             return True
         LOGGER.debug("Vikunja did not deliver a test webhook to %s", url)
         async with self._lock:
             await self._async_delete_webhooks()
         return False
 
-    async def _async_test(self) -> bool:
-        """Return True if Vikunja delivers a webhook to Home Assistant."""
+    async def _async_test(self) -> bool | None:
+        """Return if Vikunja delivers a webhook, or None without a test."""
         if not self._webhooks:
-            return False
+            return None
         self._received.clear()
         try:
             # Vikunja has no test endpoint, but it sends a project.updated
             # event for a project that is saved without changes.
             await self._coordinator.client.touch_project(next(iter(self._webhooks)))
         except VikunjaError as err:
-            LOGGER.debug("Unable to test a webhook of Vikunja: %s", err)
-            return False
+            LOGGER.warning(
+                "Unable to test a webhook of Vikunja: %s. Make sure that the"
+                " API token has the projects update permission",
+                err,
+            )
+            self._async_create_issue(ISSUE_WEBHOOKS_FAILED, {"error": str(err)})
+            return None
         try:
             async with asyncio.timeout(TEST_TIMEOUT):
                 await self._received.wait()
@@ -218,11 +283,11 @@ class VikunjaWebhooks:
             self._hass, self._async_sync(), "vikunja_webhooks_sync"
         )
 
-    async def _async_sync(self) -> None:
-        """Add a webhook to each new top-level project."""
+    async def _async_sync(self) -> bool:
+        """Add a webhook to each new top-level project. Return False on errors."""
         async with self._lock:
             if self._url is None:
-                return
+                return False
             projects = self._coordinator.data
             top_level = {
                 project_id
@@ -244,7 +309,10 @@ class VikunjaWebhooks:
                     " in Vikunja show after the next poll",
                     err,
                 )
+                self._async_create_issue(ISSUE_WEBHOOKS_FAILED, {"error": str(err)})
                 await self._async_delete_webhooks()
+                return False
+            return True
 
     async def _async_create_webhook(self, project_id: int, url: str) -> int:
         client = self._coordinator.client
@@ -267,6 +335,7 @@ class VikunjaWebhooks:
 
     async def _async_delete_webhooks(self) -> None:
         self._url = None
+        self._url_kind = None
         client = self._coordinator.client
         while self._webhooks:
             project_id, webhook_id = self._webhooks.popitem()

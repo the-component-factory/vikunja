@@ -75,9 +75,7 @@ rules:
   exception-translations: done
   icon-translations: done
   reconfiguration-flow: done
-  repair-issues:
-    status: exempt
-    comment: The integration has no issues that the user can repair.
+  repair-issues: done
   stale-devices:
     status: exempt
     comment: Each config entry has one service device. The integration removes the entities of deleted projects.

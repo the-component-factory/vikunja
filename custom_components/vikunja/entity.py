@@ -76,7 +76,7 @@ def async_setup_project_entities(
     entity_factory: Callable[[VikunjaCoordinator, int], Entity],
 ) -> None:
     """Add an entity for each new project and remove those of gone projects."""
-    coordinator = entry.runtime_data
+    coordinator = entry.runtime_data.coordinator
     entity_registry = er.async_get(hass)
     known_projects: set[int] = set()
 
