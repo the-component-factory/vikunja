@@ -60,6 +60,11 @@ create_task:
       selector:
         text:
           multiple: true
+    assignees:
+      example: "john"
+      selector:
+        text:
+          multiple: true
     repeat_interval:
       example: "14 days"
       selector:
@@ -108,6 +113,11 @@ update_task:
           multiple: true
     reminders:
       example: "2026-12-17 09:00:00"
+      selector:
+        text:
+          multiple: true
+    assignees:
+      example: "john"
       selector:
         text:
           multiple: true
