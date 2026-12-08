@@ -17,6 +17,7 @@ from homeassistant.components.cloud import CloudNotAvailable
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_WEBHOOK_ID
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.network import NoURLAvailableError
 from homeassistant.setup import async_setup_component
 from homeassistant.util.aiohttp import MockRequest
@@ -24,10 +25,13 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant.typing import ClientSessionGenerator
 
+from custom_components.vikunja.const import DOMAIN
 from custom_components.vikunja.webhook import EVENTS
 
 from . import setup_integration
 from .conftest import WEBHOOK_ID, load_projects
+
+ENTRY_ID = "01JVIKUNJA00000000000000000"
 
 LOCAL_URL = f"http://homeassistant.local:8123/api/webhook/{WEBHOOK_ID}"
 CLOUD_URL = "https://hooks.nabu.casa/abc"
@@ -82,6 +86,12 @@ def mock_cloud() -> Generator[AsyncMock]:
         ) as mock_cloudhook,
     ):
         yield mock_cloudhook
+
+
+def _issues(hass: HomeAssistant) -> set[str]:
+    return {
+        issue_id for domain, issue_id in ir.async_get(hass).issues if domain == DOMAIN
+    }
 
 
 def _urls(client: AsyncMock) -> list[str]:
@@ -168,25 +178,35 @@ async def test_local_webhook_works(
     assert _urls(mock_webhooks) == [LOCAL_URL, LOCAL_URL]
     mock_webhooks.delete_project_webhook.assert_not_called()
     mock_cloud.assert_not_called()
+    assert _issues(hass) == set()
 
 
-@pytest.mark.parametrize("touch_error", [None, VikunjaError])
+@pytest.mark.parametrize(
+    ("touch_error", "issues"),
+    [
+        # The mock cannot deliver, so the test of the cloud URL fails too.
+        (None, {f"webhooks_unreachable_{ENTRY_ID}"}),
+        # Without a test, the last URL stays without an unreachable issue.
+        (VikunjaError, {f"webhooks_failed_{ENTRY_ID}"}),
+    ],
+)
 async def test_cloud_webhook(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_webhooks: AsyncMock,
     mock_cloud: AsyncMock,
     touch_error: type[Exception] | None,
+    issues: set[str],
 ) -> None:
     """Test the cloud URL when Vikunja cannot reach the local URL."""
     mock_webhooks.touch_project.side_effect = touch_error
-    with patch("custom_components.vikunja.webhook.TEST_TIMEOUT", 0):
-        await _setup(hass, mock_config_entry)
+    await _setup(hass, mock_config_entry)
     mock_cloud.assert_called_once_with(hass, WEBHOOK_ID)
     assert _urls(mock_webhooks) == [LOCAL_URL, LOCAL_URL, CLOUD_URL, CLOUD_URL]
     assert sorted(
         call.args for call in mock_webhooks.delete_project_webhook.call_args_list
     ) == [(1, 101), (2, 102)]
+    assert _issues(hass) == issues
 
 
 async def test_cloud_without_projects(
@@ -211,11 +231,11 @@ async def test_cloud_not_connected(
 ) -> None:
     """Test no webhooks when the local URL fails and the cloud is offline."""
     mock_cloud.side_effect = CloudNotAvailable
-    with patch("custom_components.vikunja.webhook.TEST_TIMEOUT", 0):
-        await _setup(hass, mock_config_entry)
+    await _setup(hass, mock_config_entry)
     assert _urls(mock_webhooks) == [LOCAL_URL, LOCAL_URL]
     assert mock_webhooks.delete_project_webhook.call_count == 2
     assert "Home Assistant Cloud is not connected" in caplog.text
+    assert _issues(hass) == {f"webhooks_unreachable_{ENTRY_ID}"}
 
 
 async def test_external_url(
@@ -223,13 +243,15 @@ async def test_external_url(
     mock_config_entry: MockConfigEntry,
     mock_webhooks: AsyncMock,
 ) -> None:
-    """Test the external URL, without a test, when the internal URL fails."""
+    """Test the external URL, and an issue when its test fails too."""
     hass.config.external_url = "https://home.example.com"
-    with patch("custom_components.vikunja.webhook.TEST_TIMEOUT", 0):
-        await _setup(hass, mock_config_entry)
+    await _setup(hass, mock_config_entry)
     external = f"https://home.example.com/api/webhook/{WEBHOOK_ID}"
     assert _urls(mock_webhooks) == [LOCAL_URL, LOCAL_URL, external, external]
-    mock_webhooks.touch_project.assert_called_once()
+    assert mock_webhooks.touch_project.call_count == 2
+    # The last URL stays.
+    assert mock_webhooks.delete_project_webhook.call_count == 2
+    assert _issues(hass) == {f"webhooks_unreachable_{ENTRY_ID}"}
 
 
 async def test_unload_during_test(
@@ -239,7 +261,8 @@ async def test_unload_during_test(
     mock_cloud: AsyncMock,
 ) -> None:
     """Test that unload stops the test and deletes the webhooks."""
-    await setup_integration(hass, mock_config_entry)
+    with patch("custom_components.vikunja.webhook.TEST_TIMEOUT", 10):
+        await setup_integration(hass, mock_config_entry)
     mock_webhooks.touch_project.assert_called_once()
     await hass.config_entries.async_unload(mock_config_entry.entry_id)
     assert mock_webhooks.delete_project_webhook.call_count == 2
@@ -283,6 +306,7 @@ async def test_create_webhook_error(
     assert "Unable to add a webhook in Vikunja: Forbidden" in caplog.text
     assert "Unable to delete a webhook in Vikunja" in caplog.text
     mock_webhooks.delete_project_webhook.assert_called_once_with(1, 101)
+    assert _issues(hass) == {f"webhooks_failed_{ENTRY_ID}"}
 
     await _poll(hass, freezer)
     assert mock_webhooks.create_project_webhook.call_count == 2
@@ -367,8 +391,9 @@ async def test_remove_entry_cloudhook(
     mock_config_entry: MockConfigEntry,
     mock_webhooks: AsyncMock,
 ) -> None:
-    """Test that removing the entry deletes the cloud webhook."""
+    """Test that removing the entry deletes the cloud webhook and the issues."""
     await _setup(hass, mock_config_entry)
+    assert _issues(hass) == {f"webhooks_unreachable_{ENTRY_ID}"}
     with (
         patch(
             "homeassistant.components.cloud.async_active_subscription",
@@ -381,6 +406,7 @@ async def test_remove_entry_cloudhook(
     ):
         await hass.config_entries.async_remove(mock_config_entry.entry_id)
     mock_delete.assert_called_once_with(hass, WEBHOOK_ID)
+    assert _issues(hass) == set()
 
 
 async def test_migrate_webhook_id(

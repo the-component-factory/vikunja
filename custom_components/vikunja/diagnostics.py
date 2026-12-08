@@ -16,10 +16,11 @@ async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: VikunjaConfigEntry
 ) -> dict[str, Any]:
     """Return diagnostics for a config entry."""
-    coordinator = entry.runtime_data
+    coordinator = entry.runtime_data.coordinator
     return {
         "entry_data": async_redact_data(entry.data, TO_REDACT),
         "version": coordinator.version,
+        "webhooks": entry.runtime_data.webhooks.diagnostics,
         "projects": [
             async_redact_data(
                 {

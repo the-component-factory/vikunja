@@ -95,7 +95,9 @@ The integration uses the first URL that Vikunja can reach, in this order:
 2. The external URL of Home Assistant, if you set one.
 3. The cloud webhook URL, if Home Assistant Cloud is active.
 
-To test a URL, the integration saves a project without changes. Vikunja then sends a webhook. If it does not arrive within 10 seconds, the integration tries the next URL. The last URL gets no test. The test runs each time the integration starts, and changes only the update time of the project. Without the **projects** update permission, the integration cannot test a URL, and uses the last URL.
+To test a URL, the integration saves a project without changes. Vikunja then sends a webhook. If it does not arrive within 10 seconds, the integration tries the next URL. If the last URL fails too, the integration keeps it and shows a repair issue. The test runs each time the integration starts, and changes only the update time of the project. Without the **projects** update permission, the integration cannot test a URL, uses the last URL, and shows a repair issue.
+
+When Vikunja refuses to add the webhooks, for example because the token misses a permission, the integration also shows a repair issue. After you fix the problem, reload the integration.
 
 By default, Vikunja does not send webhooks to private IP addresses, such as `192.168.1.2`. To get the webhooks on a local URL, set this option in Vikunja:
 

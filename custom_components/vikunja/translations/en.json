@@ -98,6 +98,16 @@
       "message": "An error occurred while fetching data from Vikunja."
     }
   },
+  "issues": {
+    "webhooks_failed": {
+      "title": "Vikunja refused the webhooks of {title}",
+      "description": "Vikunja refused a request to add or test the webhooks of {title}: {error}\n\nGive the API token the projects_webhooks permissions read_all, create and delete, and the projects permission update. You cannot change an API token in Vikunja, so create a new token and delete the old one. Home Assistant then asks for the new token.\n\nUntil then, changes in Vikunja show in Home Assistant after the next poll, within a minute."
+    },
+    "webhooks_unreachable": {
+      "title": "Vikunja cannot send webhooks to Home Assistant for {title}",
+      "description": "Vikunja did not deliver a test webhook to Home Assistant for {title}.\n\nBy default, Vikunja does not send webhooks to private IP addresses. To allow this, set the option outgoingrequests.allownonroutableips to true in the configuration of Vikunja, and restart Vikunja. Also make sure that Vikunja can reach the URL of Home Assistant. Or use Home Assistant Cloud. Then reload the integration.\n\nUntil then, changes in Vikunja show in Home Assistant after the next poll, within a minute."
+    }
+  },
   "selector": {
     "priority": {
       "options": {
