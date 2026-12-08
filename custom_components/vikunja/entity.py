@@ -76,21 +76,31 @@ class VikunjaProjectEntity(VikunjaEntity):
         return self.coordinator.data.get(self.project_id)
 
 
-def async_setup_project_entities(
+def async_setup_project_entities(  # noqa: PLR0913
     hass: HomeAssistant,
     entry: VikunjaConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
     platform: Platform,
     entity_factory: Callable[[VikunjaCoordinator, int], Entity],
+    *,
+    pseudo_projects: bool = False,
 ) -> None:
-    """Add an entity for each new project and remove those of gone projects."""
+    """Add an entity for each new project and remove those of gone projects.
+
+    Give pseudo_projects to also add entities for the saved filters and the
+    favorites.
+    """
     coordinator = entry.runtime_data.coordinator
     entity_registry = er.async_get(hass)
     known_projects: set[int] = set()
 
     @callback
     def _async_update_projects() -> None:
-        current = set(coordinator.data)
+        current = {
+            project_id
+            for project_id, project_data in coordinator.data.items()
+            if pseudo_projects or not project_data.project.is_pseudo_project
+        }
         async_add_entities(
             entity_factory(coordinator, project_id)
             for project_id in current - known_projects

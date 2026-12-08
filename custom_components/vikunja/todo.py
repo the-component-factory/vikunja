@@ -23,7 +23,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
-from .coordinator import VikunjaConfigEntry
+from .coordinator import VikunjaConfigEntry, VikunjaCoordinator
 from .entity import VikunjaProjectEntity, async_setup_project_entities, task_due
 
 PARALLEL_UPDATES = 0
@@ -39,7 +39,12 @@ async def async_setup_entry(
 ) -> None:
     """Set up a todo list for each Vikunja project."""
     async_setup_project_entities(
-        hass, entry, async_add_entities, Platform.TODO, VikunjaTodoListEntity
+        hass,
+        entry,
+        async_add_entities,
+        Platform.TODO,
+        VikunjaTodoListEntity,
+        pseudo_projects=True,
     )
 
 
@@ -72,6 +77,17 @@ class VikunjaTodoListEntity(VikunjaProjectEntity, TodoListEntity):
         | TodoListEntityFeature.SET_DESCRIPTION_ON_ITEM
         | TodoListEntityFeature.MOVE_TODO_ITEM
     )
+
+    def __init__(self, coordinator: VikunjaCoordinator, project_id: int) -> None:
+        """Initialize the todo list."""
+        super().__init__(coordinator, project_id)
+        if coordinator.data[project_id].project.is_pseudo_project:
+            # A saved filter has no project to add tasks to, and its order
+            # comes from its filter.
+            self._attr_supported_features &= ~(
+                TodoListEntityFeature.CREATE_TODO_ITEM
+                | TodoListEntityFeature.MOVE_TODO_ITEM
+            )
 
     @property
     def todo_items(self) -> list[TodoItem] | None:

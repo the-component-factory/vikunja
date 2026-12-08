@@ -14,6 +14,8 @@ Home Assistant adds a service device for each Vikunja account and a todo list fo
 
 The state of a todo list is the number of open tasks.
 
+Each saved filter and the **Favorites** project also get a todo list. It shows the tasks of the list view of the filter, in the order of that view. You can change, complete and delete these tasks. You cannot add a task to a filter or move a task in it, because a filter has no project of its own. Calendars, event entities and sensors leave the filters out, so that no task counts twice.
+
 Each project also has a calendar with the tasks that have dates:
 
 - A task with a start date and an end date spans that period.
@@ -228,7 +230,7 @@ automation:
 - Vikunja keeps a task order for each view. The integration reads and changes the order of the first list view of each project. To read the order, it sends one request for each project at each poll.
 - Vikunja always stores a due date with a time. A due date without a time becomes midnight in the time zone of Home Assistant. A task that is due at exactly midnight shows as a due date without a time.
 - Vikunja stores descriptions as HTML. Home Assistant shows them as Markdown, and converts your Markdown to HTML. Checklists in a description become plain lists. Home Assistant sends the description only when you change it, so other changes keep the original HTML.
-- The integration does not show saved filters and the **Favorites** project. These show tasks of other projects, which have their own todo lists.
+- The todo list of a saved filter shows the tasks that the list view of the filter shows. If that view hides done tasks, the todo list does not show them.
 - The todo lists do not show labels, priorities, reminders, assignees or repeats. A change from Home Assistant keeps them. The **Create task** action sets labels, a priority and reminders on a new task.
 - Vikunja has no unique ID. The integration identifies an account by its URL and its user. If you add the same account with two different URLs, Home Assistant adds it twice.
 

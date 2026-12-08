@@ -88,6 +88,8 @@ class VikunjaTaskCountSensor(VikunjaEntity, SensorEntity):
         return sum(
             1
             for project_data in self.coordinator.data.values()
+            # Saved filters show tasks of other projects again.
+            if not project_data.project.is_pseudo_project
             for task in project_data.tasks.values()
             if not task.done
             and (due := task_due(task)) is not None

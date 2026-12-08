@@ -101,6 +101,57 @@
     'state': '3',
   })
 # ---
+# name: test_entities[todo.john_my_open_tasks-entry]
+  EntityRegistryEntrySnapshot({
+    'aliases': list([
+      None,
+    ]),
+    'area_id': None,
+    'capabilities': None,
+    'config_entry_id': <ANY>,
+    'config_subentry_id': None,
+    'device_class': None,
+    'device_id': <DeviceEntry identifiers=[('vikunja', '01JVIKUNJA00000000000000000')]>,
+    'disabled_by': None,
+    'domain': 'todo',
+    'entity_category': None,
+    'entity_id': 'todo.john_my_open_tasks',
+    'has_entity_name': True,
+    'hidden_by': None,
+    'icon': None,
+    'id': <ANY>,
+    'labels': set({
+    }),
+    'name': None,
+    'object_id_base': 'My Open Tasks',
+    'options': dict({
+    }),
+    'original_device_class': None,
+    'original_icon': None,
+    'original_name': 'My Open Tasks',
+    'platform': 'vikunja',
+    'previous_unique_id': None,
+    'suggested_object_id': None,
+    'supported_features': <TodoListEntityFeature: 118>,
+    'translation_key': None,
+    'unique_id': '01JVIKUNJA00000000000000000_-2',
+    'unit_of_measurement': None,
+  })
+# ---
+# name: test_entities[todo.john_my_open_tasks-state]
+  StateSnapshot({
+    'attributes': ReadOnlyDict({
+      <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'John My Open Tasks',
+      <EntityStateAttribute.SUPPORTED_FEATURES: 'supported_features'>: <TodoListEntityFeature: 118>,
+    }),
+    'context': <ANY>,
+    'entity_id': 'todo.john_my_open_tasks',
+    'last_changed': <ANY>,
+    'last_reported': <ANY>,
+    'last_updated': <ANY>,
+    'state': '2',
+  })
+# ---
 # name: test_get_items
   dict({
     'todo.john_inbox': dict({
