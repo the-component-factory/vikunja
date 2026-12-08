@@ -15,17 +15,15 @@ from homeassistant.components.todo import (
     TodoListEntity,
     TodoListEntityFeature,
 )
-from homeassistant.const import CONF_URL
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
-from .coordinator import VikunjaConfigEntry, VikunjaCoordinator
+from .coordinator import VikunjaConfigEntry
+from .entity import VikunjaProjectEntity, async_setup_project_entities, task_due
 
 PARALLEL_UPDATES = 0
 
@@ -39,39 +37,9 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up a todo list for each Vikunja project."""
-    coordinator = entry.runtime_data
-    entity_registry = er.async_get(hass)
-    known_projects: set[int] = set()
-
-    @callback
-    def _async_update_projects() -> None:
-        current = set(coordinator.data)
-        async_add_entities(
-            VikunjaTodoListEntity(coordinator, project_id)
-            for project_id in current - known_projects
-        )
-        for project_id in known_projects - current:
-            if entity_id := entity_registry.async_get_entity_id(
-                "todo", DOMAIN, f"{entry.entry_id}_{project_id}"
-            ):
-                entity_registry.async_remove(entity_id)
-        known_projects.clear()
-        known_projects.update(current)
-
-    _async_update_projects()
-    entry.async_on_unload(coordinator.async_add_listener(_async_update_projects))
-
-
-def _due(task: Task) -> date | datetime | None:
-    """Return the due date of a task for Home Assistant.
-
-    Vikunja always stores a time. A due time of midnight in the time zone of
-    Home Assistant means a due date without a time.
-    """
-    if task.due_date is None:
-        return None
-    due = dt_util.as_local(task.due_date)
-    return due.date() if due.time() == time.min else due
+    async_setup_project_entities(
+        hass, entry, async_add_entities, Platform.TODO, VikunjaTodoListEntity
+    )
 
 
 def _vikunja_due(due: date | datetime | None) -> datetime | None:
@@ -86,15 +54,14 @@ def _todo_item(task: Task) -> TodoItem:
         summary=task.title,
         uid=str(task.id),
         status=TodoItemStatus.COMPLETED if task.done else TodoItemStatus.NEEDS_ACTION,
-        due=_due(task),
+        due=task_due(task),
         description=html_to_markdown(task.description) or None,
     )
 
 
-class VikunjaTodoListEntity(CoordinatorEntity[VikunjaCoordinator], TodoListEntity):
+class VikunjaTodoListEntity(VikunjaProjectEntity, TodoListEntity):
     """The open and recently done tasks of a Vikunja project."""
 
-    _attr_has_entity_name = True
     _attr_supported_features = (
         TodoListEntityFeature.CREATE_TODO_ITEM
         | TodoListEntityFeature.UPDATE_TODO_ITEM
@@ -105,38 +72,10 @@ class VikunjaTodoListEntity(CoordinatorEntity[VikunjaCoordinator], TodoListEntit
         | TodoListEntityFeature.MOVE_TODO_ITEM
     )
 
-    def __init__(self, coordinator: VikunjaCoordinator, project_id: int) -> None:
-        """Initialize the entity."""
-        super().__init__(coordinator)
-        self.project_id = project_id
-        entry = coordinator.config_entry
-        self._attr_unique_id = f"{entry.entry_id}_{project_id}"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
-            manufacturer="Vikunja",
-            model="Vikunja",
-            sw_version=coordinator.version,
-            entry_type=DeviceEntryType.SERVICE,
-            configuration_url=entry.data[CONF_URL],
-        )
-
-    @property
-    def available(self) -> bool:
-        """Return if the project still exists."""
-        return super().available and self.project_id in self.coordinator.data
-
-    @property
-    def name(self) -> str | None:
-        """Return the title of the project, which can change in Vikunja."""
-        if project_data := self.coordinator.data.get(self.project_id):
-            return project_data.project.title
-        return None
-
     @property
     def todo_items(self) -> list[TodoItem] | None:
         """Return the open and recently done tasks of the project."""
-        if project_data := self.coordinator.data.get(self.project_id):
+        if project_data := self.project_data:
             return [_todo_item(task) for task in project_data.tasks.values()]
         return None
 

@@ -10,7 +10,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .coordinator import VikunjaConfigEntry, VikunjaCoordinator
 
-PLATFORMS = [Platform.TODO]
+PLATFORMS = [Platform.CALENDAR, Platform.TODO]
 
 
 def create_client(hass: HomeAssistant, data: Mapping[str, Any]) -> VikunjaClient:

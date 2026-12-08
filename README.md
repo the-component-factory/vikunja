@@ -14,6 +14,14 @@ Home Assistant adds a service device for each Vikunja account and a todo list fo
 
 The state of a todo list is the number of open tasks.
 
+Each project also has a calendar with the tasks that have dates:
+
+- A task with a start date and an end date spans that period.
+- A task with a due time is an event at that time, so that a calendar trigger fires at the due time.
+- A task with a due date without a time is an all-day event.
+
+The calendar is on while an event is active.
+
 The integration polls Vikunja every minute. Home Assistant adds a todo list for a new project, and removes the todo list of a project that you delete or archive. When you rename a project, the todo list gets the new name.
 
 ## Installation
@@ -58,7 +66,8 @@ The integration is built for Vikunja v2. It needs API tokens, which Vikunja has 
 ## Use cases
 
 - Add a task with your voice, for example "Add milk to Groceries".
-- Show the open tasks of a project on a dashboard with the todo list card.
+- Show the open tasks of a project on a dashboard with the todo list card, and the tasks with dates on the calendar card.
+- Get a notification when a task is due.
 - Create a task when something in your home needs attention, for example when the filter of the air purifier is dirty.
 - Get a notification when too many tasks are open.
 
@@ -84,6 +93,21 @@ automation:
           due_datetime: "{{ (now() + timedelta(hours=1)).isoformat() }}"
 ```
 
+### Send a notification when a task is due
+
+```yaml
+automation:
+  - alias: "Notify when a task in the inbox is due"
+    triggers:
+      - trigger: calendar
+        event: start
+        entity_id: calendar.john_inbox
+    actions:
+      - action: notify.notify
+        data:
+          message: "{{ trigger.calendar_event.summary }} is due."
+```
+
 ### Send a notification when the inbox gets full
 
 ```yaml
@@ -102,6 +126,7 @@ automation:
 ## Limitations
 
 - The todo lists show the tasks that were done in the last 7 days. Older done tasks stay in Vikunja.
+- The calendars show the open tasks and the tasks done in the last 7 days. Older done tasks do not show.
 - Vikunja keeps a task order for each view. The integration reads and changes the order of the first list view of each project. To read the order, it sends one request for each project at each poll.
 - Vikunja always stores a due date with a time. A due date without a time becomes midnight in the time zone of Home Assistant. A task that is due at exactly midnight shows as a due date without a time.
 - Vikunja stores descriptions as HTML. Home Assistant shows them as Markdown, and converts your Markdown to HTML. Checklists in a description become plain lists. Home Assistant sends the description only when you change it, so other changes keep the original HTML.
