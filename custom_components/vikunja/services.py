@@ -40,27 +40,37 @@ PRIORITIES = {
     "do_now": TaskPriority.DO_NOW,
 }
 
+ITEM_FIELD = {
+    probatio.Required(VikunjaServiceArgument.ITEM): probatio.All(
+        cv.string, str.strip, probatio.NonEmpty()
+    ),
+}
+
+# The fields of a task that the todo actions do not have. In update_task, an
+# empty list removes all labels or reminders.
+TASK_FIELDS = {
+    probatio.Optional(VikunjaServiceArgument.PRIORITY): probatio.All(
+        probatio.In(PRIORITIES), PRIORITIES.get
+    ),
+    probatio.Optional(VikunjaServiceArgument.LABELS): probatio.All(
+        probatio.EnsureList(),
+        [probatio.All(cv.string, str.strip, probatio.NonEmpty())],
+    ),
+    probatio.Optional(VikunjaServiceArgument.REMINDERS): probatio.All(
+        probatio.EnsureList(), [probatio.All(cv.datetime, dt_util.as_local)]
+    ),
+}
+
 SERVICE_CREATE_TASK_SCHEMA = probatio.All(
     cv.make_entity_service_schema(
         {
-            probatio.Required(VikunjaServiceArgument.ITEM): probatio.All(
-                cv.string, str.strip, probatio.NonEmpty()
-            ),
+            **ITEM_FIELD,
             probatio.Optional(VikunjaServiceArgument.DESCRIPTION): cv.string,
             probatio.Optional(VikunjaServiceArgument.DUE_DATE): cv.date,
             probatio.Optional(VikunjaServiceArgument.DUE_DATETIME): probatio.All(
                 cv.datetime, dt_util.as_local
             ),
-            probatio.Optional(VikunjaServiceArgument.PRIORITY): probatio.All(
-                probatio.In(PRIORITIES), PRIORITIES.get
-            ),
-            probatio.Optional(VikunjaServiceArgument.LABELS): probatio.All(
-                probatio.EnsureList(),
-                [probatio.All(cv.string, str.strip, probatio.NonEmpty())],
-            ),
-            probatio.Optional(VikunjaServiceArgument.REMINDERS): probatio.All(
-                probatio.EnsureList(), [probatio.All(cv.datetime, dt_util.as_local)]
-            ),
+            **TASK_FIELDS,
         }
     ),
     probatio.AtMostOne(
@@ -72,20 +82,8 @@ SERVICE_CREATE_TASK_SCHEMA = probatio.All(
 SERVICE_UPDATE_TASK_SCHEMA = probatio.All(
     cv.make_entity_service_schema(
         {
-            probatio.Required(VikunjaServiceArgument.ITEM): probatio.All(
-                cv.string, str.strip, probatio.NonEmpty()
-            ),
-            probatio.Optional(VikunjaServiceArgument.PRIORITY): probatio.All(
-                probatio.In(PRIORITIES), PRIORITIES.get
-            ),
-            # An empty list removes all labels or reminders.
-            probatio.Optional(VikunjaServiceArgument.LABELS): probatio.All(
-                probatio.EnsureList(),
-                [probatio.All(cv.string, str.strip, probatio.NonEmpty())],
-            ),
-            probatio.Optional(VikunjaServiceArgument.REMINDERS): probatio.All(
-                probatio.EnsureList(), [probatio.All(cv.datetime, dt_util.as_local)]
-            ),
+            **ITEM_FIELD,
+            **TASK_FIELDS,
         }
     ),
     cv.has_at_least_one_key(
