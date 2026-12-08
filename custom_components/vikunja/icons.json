@@ -1,0 +1,7 @@
+{
+  "services": {
+    "create_task": {
+      "service": "mdi:checkbox-marked-circle-plus-outline"
+    }
+  }
+}

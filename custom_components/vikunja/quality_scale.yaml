@@ -1,17 +1,13 @@
 rules:
   # Bronze
-  action-setup:
-    status: exempt
-    comment: The integration does not provide actions.
+  action-setup: done
   appropriate-polling: done
   brands: done
   common-modules: done
   config-flow: done
   config-flow-test-coverage: done
   dependency-transparency: done
-  docs-actions:
-    status: exempt
-    comment: The integration does not provide actions.
+  docs-actions: done
   docs-conditions:
     status: exempt
     comment: The integration does not provide conditions.
@@ -79,9 +75,7 @@ rules:
     status: exempt
     comment: The todo entities use the title of the project as their name.
   exception-translations: done
-  icon-translations:
-    status: exempt
-    comment: The todo entities use the default todo icon.
+  icon-translations: done
   reconfiguration-flow: done
   repair-issues:
     status: exempt

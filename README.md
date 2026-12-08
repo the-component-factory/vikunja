@@ -22,6 +22,18 @@ Each project also has a calendar with the tasks that have dates:
 
 The calendar is on while an event is active.
 
+## Actions
+
+### Create task (`vikunja.create_task`)
+
+Creates a task in the project of a Vikunja todo list. It has the fields of the **To-do list: Add item** action, and also these fields:
+
+- **Priority**: low, medium, high, urgent or do now.
+- **Labels**: the titles of the labels to add. A title matches an existing label without regard to case. Vikunja creates a label that does not exist yet.
+- **Reminders**: the dates and times at which Vikunja reminds you of the task.
+
+The API token needs the **labels** permissions read_all and create, and the **tasks_labels** permission create, to add labels.
+
 The integration polls Vikunja every minute. Home Assistant adds a todo list for a new project, and removes the todo list of a project that you delete or archive. When you rename a project, the todo list gets the new name.
 
 ## Installation
@@ -93,6 +105,29 @@ automation:
           due_datetime: "{{ (now() + timedelta(hours=1)).isoformat() }}"
 ```
 
+### Create an urgent task when the air purifier filter is dirty
+
+```yaml
+automation:
+  - alias: "Create a task to replace the filter"
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.air_purifier_filter
+        to: "on"
+    actions:
+      - action: vikunja.create_task
+        target:
+          entity_id: todo.john_inbox
+        data:
+          item: "Replace the filter of the air purifier"
+          priority: urgent
+          labels:
+            - Home
+          due_date: "{{ (now() + timedelta(days=2)).date() }}"
+          reminders:
+            - "{{ (now() + timedelta(days=1)).replace(hour=9, minute=0).isoformat() }}"
+```
+
 ### Send a notification when a task is due
 
 ```yaml
@@ -131,7 +166,7 @@ automation:
 - Vikunja always stores a due date with a time. A due date without a time becomes midnight in the time zone of Home Assistant. A task that is due at exactly midnight shows as a due date without a time.
 - Vikunja stores descriptions as HTML. Home Assistant shows them as Markdown, and converts your Markdown to HTML. Checklists in a description become plain lists. Home Assistant sends the description only when you change it, so other changes keep the original HTML.
 - The integration does not show saved filters and the **Favorites** project. These show tasks of other projects, which have their own todo lists.
-- The integration does not change labels, priorities, reminders, assignees or repeats. A change from Home Assistant keeps them.
+- The todo lists do not show labels, priorities, reminders, assignees or repeats. A change from Home Assistant keeps them. The **Create task** action sets labels, a priority and reminders on a new task.
 - Vikunja has no unique ID. The integration identifies an account by its URL and its user. If you add the same account with two different URLs, Home Assistant adds it twice.
 
 ## Troubleshooting

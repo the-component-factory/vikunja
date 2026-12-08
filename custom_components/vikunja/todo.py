@@ -5,6 +5,7 @@ from datetime import date, datetime, time
 from aiovikunja import (
     Task,
     TaskChanges,
+    TaskPriority,
     VikunjaError,
     html_to_markdown,
     markdown_to_html,
@@ -90,6 +91,43 @@ class VikunjaTodoListEntity(VikunjaProjectEntity, TodoListEntity):
                 else None,
                 due_date=_vikunja_due(item.due),
             )
+        except VikunjaError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="command_failed"
+            ) from err
+        await self.coordinator.async_request_refresh()
+
+    async def async_create_task(  # noqa: PLR0913
+        self,
+        *,
+        item: str,
+        description: str | None = None,
+        due_date: date | None = None,
+        due_datetime: datetime | None = None,
+        priority: TaskPriority | None = None,
+        labels: list[str] | None = None,
+        reminders: list[datetime] | None = None,
+    ) -> None:
+        """Create a task with the fields that the todo actions do not have."""
+        client = self.coordinator.client
+        try:
+            task = await client.create_task(
+                self.project_id,
+                item,
+                description=markdown_to_html(description) if description else None,
+                due_date=_vikunja_due(due_datetime or due_date),
+                priority=priority,
+                reminders=reminders,
+            )
+            if labels:
+                existing = {
+                    label.title.casefold(): label for label in await client.get_labels()
+                }
+                for title in labels:
+                    if (label := existing.get(title.casefold())) is None:
+                        label = await client.create_label(title)
+                        existing[title.casefold()] = label
+                    await client.add_label_to_task(task.id, label.id)
         except VikunjaError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="command_failed"

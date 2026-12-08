@@ -1,0 +1,138 @@
+"""Tests for the Vikunja actions."""
+
+from datetime import datetime
+from unittest.mock import AsyncMock
+
+from aiovikunja import Label, Task, TaskPriority, VikunjaError
+from homeassistant.const import ATTR_ENTITY_ID
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.util import dt as dt_util
+import probatio
+import pytest
+from pytest_homeassistant.common import MockConfigEntry
+
+from custom_components.vikunja.const import DOMAIN
+
+from . import setup_integration
+from .conftest import load_tasks
+
+GROCERIES = "todo.john_groceries"
+
+
+@pytest.fixture
+def created_task() -> Task:
+    """Return the task that Vikunja creates."""
+    return load_tasks()[0]
+
+
+async def test_create_task(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+    created_task: Task,
+) -> None:
+    """Test creating a task with all fields."""
+    mock_vikunja_client.create_task.return_value = created_task
+    mock_vikunja_client.get_labels.return_value = [
+        Label(id=5, title="Home", description="", hex_color="")
+    ]
+    mock_vikunja_client.create_label.return_value = Label(
+        id=6, title="Urgent", description="", hex_color=""
+    )
+    await setup_integration(hass, mock_config_entry)
+    await hass.services.async_call(
+        DOMAIN,
+        "create_task",
+        {
+            "item": "Replace the filter",
+            "description": "Use the *new* filter",
+            "due_datetime": "2026-12-10T18:00:00",
+            "priority": "do_now",
+            "labels": ["home", "Urgent"],
+            "reminders": ["2026-12-10T09:00:00"],
+        },
+        target={ATTR_ENTITY_ID: GROCERIES},
+        blocking=True,
+    )
+    time_zone = dt_util.get_default_time_zone()
+    mock_vikunja_client.create_task.assert_called_once_with(
+        2,
+        "Replace the filter",
+        description="<p>Use the <em>new</em> filter</p>",
+        due_date=datetime(2026, 12, 10, 18, tzinfo=time_zone),
+        priority=TaskPriority.DO_NOW,
+        reminders=[datetime(2026, 12, 10, 9, tzinfo=time_zone)],
+    )
+    mock_vikunja_client.create_label.assert_called_once_with("Urgent")
+    assert [
+        call.args for call in mock_vikunja_client.add_label_to_task.call_args_list
+    ] == [(created_task.id, 5), (created_task.id, 6)]
+
+
+async def test_create_task_due_date(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+    created_task: Task,
+) -> None:
+    """Test that a due date without a time becomes midnight."""
+    mock_vikunja_client.create_task.return_value = created_task
+    await setup_integration(hass, mock_config_entry)
+    await hass.services.async_call(
+        DOMAIN,
+        "create_task",
+        {"item": "Replace the filter", "due_date": "2026-12-10"},
+        target={ATTR_ENTITY_ID: GROCERIES},
+        blocking=True,
+    )
+    mock_vikunja_client.create_task.assert_called_once_with(
+        2,
+        "Replace the filter",
+        description=None,
+        due_date=datetime(2026, 12, 10, tzinfo=dt_util.get_default_time_zone()),
+        priority=None,
+        reminders=None,
+    )
+    mock_vikunja_client.get_labels.assert_not_called()
+
+
+async def test_create_task_due_date_and_datetime(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+) -> None:
+    """Test that a due date and a due time cannot be given together."""
+    await setup_integration(hass, mock_config_entry)
+    with pytest.raises(probatio.Invalid):
+        await hass.services.async_call(
+            DOMAIN,
+            "create_task",
+            {
+                "item": "Replace the filter",
+                "due_date": "2026-12-10",
+                "due_datetime": "2026-12-10T18:00:00",
+            },
+            target={ATTR_ENTITY_ID: GROCERIES},
+            blocking=True,
+        )
+    mock_vikunja_client.create_task.assert_not_called()
+
+
+async def test_create_task_error(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+) -> None:
+    """Test an error of Vikunja."""
+    mock_vikunja_client.create_task.side_effect = VikunjaError
+    await setup_integration(hass, mock_config_entry)
+    with pytest.raises(HomeAssistantError) as exc_info:
+        await hass.services.async_call(
+            DOMAIN,
+            "create_task",
+            {"item": "Replace the filter"},
+            target={ATTR_ENTITY_ID: GROCERIES},
+            blocking=True,
+        )
+    assert exc_info.value.translation_key == "command_failed"
