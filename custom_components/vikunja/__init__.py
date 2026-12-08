@@ -22,7 +22,7 @@ from homeassistant.helpers.typing import ConfigType
 from .const import DOMAIN
 from .coordinator import VikunjaConfigEntry, VikunjaCoordinator, VikunjaData
 from .services import async_setup_services
-from .webhook import VikunjaWebhooks, async_delete_webhook_issues
+from .webhook import VikunjaWebhooks
 
 PLATFORMS = [Platform.CALENDAR, Platform.EVENT, Platform.SENSOR, Platform.TODO]
 
@@ -61,8 +61,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: VikunjaConfigEntry) -> 
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: VikunjaConfigEntry) -> None:
-    """Delete the repair issues and the cloud webhook of a removed entry."""
-    async_delete_webhook_issues(hass, entry)
+    """Delete the cloud webhook of a removed config entry."""
     if cloud.async_active_subscription(hass):
         # The cloud is not connected, or the entry has no cloud webhook.
         with suppress(cloud.CloudNotAvailable, ValueError):

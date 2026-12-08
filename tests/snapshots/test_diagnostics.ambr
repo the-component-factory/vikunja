@@ -254,8 +254,9 @@
     ]),
     'version': 'v2.8.0',
     'webhooks': dict({
-      'delivered': False,
+      'delivered': True,
       'projects': 2,
+      'push': True,
       'url_kind': 'internal',
     }),
   })

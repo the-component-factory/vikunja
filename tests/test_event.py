@@ -1,38 +1,30 @@
 """Tests for the Vikunja event platform."""
 
-import hashlib
-import hmac
+from datetime import timedelta
 import json
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
-from aiohttp.hdrs import METH_POST
-from aiovikunja import SIGNATURE_HEADER
+from aiovikunja import VikunjaError
 from freezegun.api import FrozenDateTimeFactory
-from homeassistant.components import webhook
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from homeassistant.util.aiohttp import MockRequest
 import pytest
-from pytest_homeassistant.common import MockConfigEntry, snapshot_platform
+from pytest_homeassistant.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+    snapshot_platform,
+)
 from syrupy.assertion import SnapshotAssertion
 
+from custom_components.vikunja.const import DOMAIN
+
 from . import setup_integration
-from .conftest import FIXTURES, WEBHOOK_ID
+from .conftest import FIXTURES, post_webhook
 
 INBOX = "event.john_inbox"
 GROCERIES = "event.john_groceries"
-SECRET = "my-secret"
-
-
-@pytest.fixture(autouse=True)
-def mock_secret() -> Any:
-    """Use a known webhook secret."""
-    with patch(
-        "custom_components.vikunja.webhook.secrets.token_hex", return_value=SECRET
-    ):
-        yield
 
 
 def _task(task_id: int, **changes: Any) -> dict[str, Any]:
@@ -41,20 +33,7 @@ def _task(task_id: int, **changes: Any) -> dict[str, Any]:
 
 
 async def _send(hass: HomeAssistant, event_name: str, data: dict[str, Any]) -> None:
-    body = json.dumps(
-        {"event_name": event_name, "time": "2026-12-08T12:00:00Z", "data": data}
-    ).encode()
-    signature = hmac.new(SECRET.encode(), body, hashlib.sha256).hexdigest()
-    await webhook.async_handle_webhook(
-        hass,
-        WEBHOOK_ID,
-        MockRequest(
-            body,
-            mock_source="test",
-            method=METH_POST,
-            headers={SIGNATURE_HEADER: signature},
-        ),
-    )
+    await post_webhook(hass, event_name, data)
     await hass.async_block_till_done()
 
 
@@ -148,6 +127,7 @@ async def test_no_task_event(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_vikunja_client: AsyncMock,
+    freezer: FrozenDateTimeFactory,
     event_name: str,
     data: dict[str, Any],
 ) -> None:
@@ -155,8 +135,56 @@ async def test_no_task_event(
     await setup_integration(hass, mock_config_entry)
     mock_vikunja_client.get_tasks.reset_mock()
     await _send(hass, event_name, data)
+    # The test webhook of the setup started the cooldown of the refresh.
+    freezer.tick(timedelta(seconds=10))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
     for entity_id in (INBOX, GROCERIES):
         state = hass.states.get(entity_id)
         assert state
         assert state.state == "unknown"
     mock_vikunja_client.get_tasks.assert_called_once()
+
+
+async def test_no_entities_without_push(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+) -> None:
+    """Test that the event entities show up with the first webhook."""
+    # Vikunja refuses the test, so the webhooks stay without push.
+    mock_vikunja_client.touch_project.side_effect = VikunjaError
+    await setup_integration(hass, mock_config_entry)
+    assert hass.states.get(INBOX) is None
+
+    await _send(hass, "task.created", {"task": _task(5)})
+    assert hass.states.get(INBOX)
+    state = hass.states.get(GROCERIES)
+    assert state
+    assert state.attributes["event_type"] == "created"
+
+
+async def test_fallback_removes_entities(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """Test that polling removes the event entities of an earlier setup."""
+    mock_config_entry.add_to_hass(hass)
+    entity_registry.async_get_or_create(
+        "event",
+        DOMAIN,
+        f"{mock_config_entry.entry_id}_1",
+        config_entry=mock_config_entry,
+    )
+    mock_vikunja_client.touch_project.side_effect = None
+    await setup_integration(hass, mock_config_entry)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert not [
+        entity
+        for entity in er.async_entries_for_config_entry(
+            entity_registry, mock_config_entry.entry_id
+        )
+        if entity.domain == "event"
+    ]

@@ -39,7 +39,7 @@ Each project also has an event entity. It fires when Vikunja sends a [webhook](#
 - **Reminder**: a reminder of a task fired.
 - **Overdue**: a task became overdue.
 
-The event has the attributes `task_id`, `identifier`, `title`, `done` and `due`. The event entities need working webhooks.
+The event has the attributes `task_id`, `identifier`, `title`, `done` and `due`. The event entities show up after Home Assistant gets its first webhook from Vikunja. When the webhooks do not work, the integration removes them.
 
 ## Actions
 
@@ -102,9 +102,9 @@ The integration uses the first URL that Vikunja can reach, in this order:
 2. The external URL of Home Assistant, if you set one.
 3. The cloud webhook URL, if Home Assistant Cloud is active.
 
-To test a URL, the integration saves a project without changes. Vikunja then sends a webhook. If it does not arrive within 10 seconds, the integration tries the next URL. If the last URL fails too, the integration keeps it and shows a repair issue. The test runs each time the integration starts, and changes only the update time of the project. Without the **projects** update permission, the integration cannot test a URL, uses the last URL, and shows a repair issue.
+To test a URL, the integration saves a project without changes. Vikunja then sends a webhook. If it does not arrive within 10 seconds, the integration tries the next URL. If the last URL fails too, the integration deletes the webhooks, logs a warning and only polls. The test runs each time the integration starts, and changes only the update time of the project. Without the **projects** update permission, the integration cannot test a URL and uses the last URL.
 
-When Vikunja refuses to add the webhooks, for example because the token misses a permission, the integration also shows a repair issue. After you fix the problem, reload the integration.
+When Vikunja refuses to add the webhooks, for example because the token misses a permission, the integration also logs a warning and only polls. After you fix the problem, reload the integration.
 
 By default, Vikunja does not send webhooks to private IP addresses, such as `192.168.1.2`. To get the webhooks on a local URL, set this option in Vikunja:
 

@@ -1,17 +1,24 @@
 """Fixtures for the Vikunja integration tests."""
 
 from collections.abc import Generator
+import hashlib
+import hmac
 import json
 from pathlib import Path
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
-from aiovikunja import Info, Project, Task, User
+from aiohttp.hdrs import METH_POST
+from aiovikunja import SIGNATURE_HEADER, Info, Project, Task, User
+from homeassistant.components import webhook
 from homeassistant.const import (
     CONF_API_TOKEN,
     CONF_URL,
     CONF_VERIFY_SSL,
     CONF_WEBHOOK_ID,
 )
+from homeassistant.core import HomeAssistant
+from homeassistant.util.aiohttp import MockRequest
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -20,6 +27,27 @@ from custom_components.vikunja.const import CONF_USER_ID, DOMAIN
 URL = "http://192.168.1.2:3456"
 WEBHOOK_ID = "0123456789abcdef"
 FIXTURES = Path(__file__).parent / "fixtures"
+SECRET = "my-secret"
+
+
+async def post_webhook(
+    hass: HomeAssistant, event_name: str, data: dict[str, Any]
+) -> None:
+    """Send a signed webhook to Home Assistant, like Vikunja does."""
+    body = json.dumps(
+        {"event_name": event_name, "time": "2026-12-08T12:00:00Z", "data": data}
+    ).encode()
+    signature = hmac.new(SECRET.encode(), body, hashlib.sha256).hexdigest()
+    await webhook.async_handle_webhook(
+        hass,
+        WEBHOOK_ID,
+        MockRequest(
+            body,
+            mock_source="test",
+            method=METH_POST,
+            headers={SIGNATURE_HEADER: signature},
+        ),
+    )
 
 
 def load_projects() -> list[Project]:
@@ -50,6 +78,15 @@ def load_tasks() -> list[Task]:
 
 
 @pytest.fixture(autouse=True)
+def mock_secret() -> Generator[None]:
+    """Use a known webhook secret."""
+    with patch(
+        "custom_components.vikunja.webhook.secrets.token_hex", return_value=SECRET
+    ):
+        yield
+
+
+@pytest.fixture(autouse=True)
 def mock_test_timeout() -> Generator[None]:
     """Let a test of a webhook URL fail at once, unless it got a webhook."""
     with patch("custom_components.vikunja.webhook.TEST_TIMEOUT", 0):
@@ -66,8 +103,8 @@ def mock_setup_entry() -> Generator[AsyncMock]:
 
 
 @pytest.fixture
-def mock_vikunja_client() -> Generator[AsyncMock]:
-    """Mock the Vikunja client."""
+def mock_vikunja_client(hass: HomeAssistant) -> Generator[AsyncMock]:
+    """Mock the Vikunja client, which delivers the test webhook."""
     with patch("custom_components.vikunja.VikunjaClient", autospec=True) as mock_client:
         client = mock_client.return_value
         client.get_info.return_value = Info(
@@ -76,6 +113,11 @@ def mock_vikunja_client() -> Generator[AsyncMock]:
         client.get_user.return_value = User(id=1, username="john", name="John")
         client.get_projects.return_value = load_projects()
         client.get_tasks.return_value = load_tasks()
+
+        async def touch_project(project_id: int) -> None:
+            await post_webhook(hass, "project.updated", {"project": {"id": project_id}})
+
+        client.touch_project.side_effect = touch_project
         client.get_view_tasks.side_effect = lambda project_id, _view_id: (
             load_filter_tasks() if project_id < 0 else load_view_tasks()
         )

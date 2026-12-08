@@ -17,35 +17,26 @@ from homeassistant.components.cloud import CloudNotAvailable
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_WEBHOOK_ID
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.network import NoURLAvailableError
-from homeassistant.setup import async_setup_component
 from homeassistant.util.aiohttp import MockRequest
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant.typing import ClientSessionGenerator
 
-from custom_components.vikunja.const import DOMAIN
 from custom_components.vikunja.webhook import EVENTS
 
 from . import setup_integration
-from .conftest import WEBHOOK_ID, load_projects
-
-ENTRY_ID = "01JVIKUNJA00000000000000000"
+from .conftest import SECRET, WEBHOOK_ID, load_projects, post_webhook
 
 LOCAL_URL = f"http://homeassistant.local:8123/api/webhook/{WEBHOOK_ID}"
 CLOUD_URL = "https://hooks.nabu.casa/abc"
-SECRET = "my-secret"
+FALLBACK = "Changes in Vikunja show in Home Assistant after the next poll"
 
 
 @pytest.fixture(autouse=True)
-def mock_urls(hass: HomeAssistant) -> Generator[None]:
-    """Give Home Assistant a URL and use a known secret."""
+def mock_urls(hass: HomeAssistant) -> None:
+    """Give Home Assistant a URL."""
     hass.config.internal_url = "http://homeassistant.local:8123"
-    with patch(
-        "custom_components.vikunja.webhook.secrets.token_hex", return_value=SECRET
-    ):
-        yield
 
 
 @pytest.fixture
@@ -88,14 +79,18 @@ def mock_cloud() -> Generator[AsyncMock]:
         yield mock_cloudhook
 
 
-def _issues(hass: HomeAssistant) -> set[str]:
-    return {
-        issue_id for domain, issue_id in ir.async_get(hass).issues if domain == DOMAIN
-    }
-
-
 def _urls(client: AsyncMock) -> list[str]:
     return [call.args[1] for call in client.create_project_webhook.call_args_list]
+
+
+def _deliver_to(client: AsyncMock, hass: HomeAssistant, url: str) -> None:
+    """Let Vikunja deliver the test webhook only to one URL."""
+
+    async def touch_project(project_id: int) -> None:
+        if _urls(client)[-1] == url:
+            await post_webhook(hass, "project.updated", {"project": {"id": project_id}})
+
+    client.touch_project.side_effect = touch_project
 
 
 async def _poll(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
@@ -155,58 +150,69 @@ def _sign(body: bytes) -> str:
 
 async def test_local_webhook_works(
     hass: HomeAssistant,
-    hass_client_no_auth: ClientSessionGenerator,
     mock_config_entry: MockConfigEntry,
     mock_webhooks: AsyncMock,
     mock_cloud: AsyncMock,
 ) -> None:
     """Test that the local URL stays when Vikunja delivers the test webhook."""
-    assert await async_setup_component(hass, "webhook", {})
-    client = await hass_client_no_auth()
-    body = b'{"event_name":"project.updated","time":"2026-12-08T12:00:00Z","data":{}}'
-
-    async def deliver(project_id: int) -> None:
-        await client.post(
-            f"/api/webhook/{WEBHOOK_ID}",
-            data=body,
-            headers={SIGNATURE_HEADER: _sign(body)},
-        )
-
-    mock_webhooks.touch_project.side_effect = deliver
     await _setup(hass, mock_config_entry)
     mock_webhooks.touch_project.assert_called_once()
     assert _urls(mock_webhooks) == [LOCAL_URL, LOCAL_URL]
     mock_webhooks.delete_project_webhook.assert_not_called()
     mock_cloud.assert_not_called()
-    assert _issues(hass) == set()
+    assert mock_config_entry.runtime_data.webhooks.push
 
 
-@pytest.mark.parametrize(
-    ("touch_error", "issues"),
-    [
-        # The mock cannot deliver, so the test of the cloud URL fails too.
-        (None, {f"webhooks_unreachable_{ENTRY_ID}"}),
-        # Without a test, the last URL stays without an unreachable issue.
-        (VikunjaError, {f"webhooks_failed_{ENTRY_ID}"}),
-    ],
-)
 async def test_cloud_webhook(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_webhooks: AsyncMock,
     mock_cloud: AsyncMock,
-    touch_error: type[Exception] | None,
-    issues: set[str],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Test the cloud URL when Vikunja cannot reach the local URL."""
-    mock_webhooks.touch_project.side_effect = touch_error
+    _deliver_to(mock_webhooks, hass, CLOUD_URL)
     await _setup(hass, mock_config_entry)
     mock_cloud.assert_called_once_with(hass, WEBHOOK_ID)
     assert _urls(mock_webhooks) == [LOCAL_URL, LOCAL_URL, CLOUD_URL, CLOUD_URL]
     assert sorted(
         call.args for call in mock_webhooks.delete_project_webhook.call_args_list
     ) == [(1, 101), (2, 102)]
-    assert _issues(hass) == issues
+    assert mock_config_entry.runtime_data.webhooks.push
+    assert FALLBACK not in caplog.text
+
+
+async def test_no_test(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_webhooks: AsyncMock,
+    mock_cloud: AsyncMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Test that the last URL stays when Vikunja refuses the test."""
+    mock_webhooks.touch_project.side_effect = VikunjaError("Forbidden")
+    await _setup(hass, mock_config_entry)
+    assert _urls(mock_webhooks) == [LOCAL_URL, LOCAL_URL, CLOUD_URL, CLOUD_URL]
+    assert mock_webhooks.delete_project_webhook.call_count == 2
+    assert "Unable to test a webhook of Vikunja: Forbidden" in caplog.text
+    assert FALLBACK not in caplog.text
+    assert not mock_config_entry.runtime_data.webhooks.push
+
+
+async def test_cloud_not_delivered(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_webhooks: AsyncMock,
+    mock_cloud: AsyncMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Test polling when Vikunja reaches no URL."""
+    mock_webhooks.touch_project.side_effect = None
+    await _setup(hass, mock_config_entry)
+    assert _urls(mock_webhooks) == [LOCAL_URL, LOCAL_URL, CLOUD_URL, CLOUD_URL]
+    assert mock_webhooks.delete_project_webhook.call_count == 4
+    assert "Vikunja did not deliver a test webhook to Home Assistant" in caplog.text
+    assert FALLBACK in caplog.text
 
 
 async def test_cloud_without_projects(
@@ -230,28 +236,30 @@ async def test_cloud_not_connected(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Test no webhooks when the local URL fails and the cloud is offline."""
+    mock_webhooks.touch_project.side_effect = None
     mock_cloud.side_effect = CloudNotAvailable
     await _setup(hass, mock_config_entry)
     assert _urls(mock_webhooks) == [LOCAL_URL, LOCAL_URL]
     assert mock_webhooks.delete_project_webhook.call_count == 2
     assert "Home Assistant Cloud is not connected" in caplog.text
-    assert _issues(hass) == {f"webhooks_unreachable_{ENTRY_ID}"}
+    assert FALLBACK in caplog.text
 
 
 async def test_external_url(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_webhooks: AsyncMock,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Test the external URL, and an issue when its test fails too."""
+    """Test the external URL, and polling when its test fails too."""
+    mock_webhooks.touch_project.side_effect = None
     hass.config.external_url = "https://home.example.com"
     await _setup(hass, mock_config_entry)
     external = f"https://home.example.com/api/webhook/{WEBHOOK_ID}"
     assert _urls(mock_webhooks) == [LOCAL_URL, LOCAL_URL, external, external]
     assert mock_webhooks.touch_project.call_count == 2
-    # The last URL stays.
-    assert mock_webhooks.delete_project_webhook.call_count == 2
-    assert _issues(hass) == {f"webhooks_unreachable_{ENTRY_ID}"}
+    assert mock_webhooks.delete_project_webhook.call_count == 4
+    assert FALLBACK in caplog.text
 
 
 async def test_unload_during_test(
@@ -261,6 +269,7 @@ async def test_unload_during_test(
     mock_cloud: AsyncMock,
 ) -> None:
     """Test that unload stops the test and deletes the webhooks."""
+    mock_webhooks.touch_project.side_effect = None
     with patch("custom_components.vikunja.webhook.TEST_TIMEOUT", 10):
         await setup_integration(hass, mock_config_entry)
     mock_webhooks.touch_project.assert_called_once()
@@ -284,6 +293,7 @@ async def test_no_url(
     assert mock_config_entry.state is ConfigEntryState.LOADED
     mock_webhooks.create_project_webhook.assert_not_called()
     assert "Home Assistant has no URL for Vikunja webhooks" in caplog.text
+    assert FALLBACK in caplog.text
 
 
 async def test_create_webhook_error(
@@ -305,8 +315,8 @@ async def test_create_webhook_error(
     assert mock_config_entry.state is ConfigEntryState.LOADED
     assert "Unable to add a webhook in Vikunja: Forbidden" in caplog.text
     assert "Unable to delete a webhook in Vikunja" in caplog.text
+    assert FALLBACK in caplog.text
     mock_webhooks.delete_project_webhook.assert_called_once_with(1, 101)
-    assert _issues(hass) == {f"webhooks_failed_{ENTRY_ID}"}
 
     await _poll(hass, freezer)
     assert mock_webhooks.create_project_webhook.call_count == 2
@@ -338,6 +348,7 @@ async def test_receive_webhook(
     hass_client_no_auth: ClientSessionGenerator,
     mock_config_entry: MockConfigEntry,
     mock_webhooks: AsyncMock,
+    freezer: FrozenDateTimeFactory,
 ) -> None:
     """Test that a signed webhook refreshes the data."""
     await _setup(hass, mock_config_entry)
@@ -358,6 +369,9 @@ async def test_receive_webhook(
         headers={SIGNATURE_HEADER: _sign(body)},
     )
     assert response.status == HTTPStatus.OK
+    # The test webhook of the setup started the cooldown of the refresh.
+    freezer.tick(timedelta(seconds=10))
+    async_fire_time_changed(hass)
     await hass.async_block_till_done()
     mock_webhooks.get_tasks.assert_called_once()
 
@@ -366,6 +380,7 @@ async def test_receive_cloudhook(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_webhooks: AsyncMock,
+    freezer: FrozenDateTimeFactory,
 ) -> None:
     """Test a webhook that Home Assistant Cloud forwards as a mock request."""
     await _setup(hass, mock_config_entry)
@@ -382,6 +397,9 @@ async def test_receive_cloudhook(
         ),
     )
     assert response.status == HTTPStatus.OK
+    # The test webhook of the setup started the cooldown of the refresh.
+    freezer.tick(timedelta(seconds=10))
+    async_fire_time_changed(hass)
     await hass.async_block_till_done()
     mock_webhooks.get_tasks.assert_called_once()
 
@@ -391,9 +409,8 @@ async def test_remove_entry_cloudhook(
     mock_config_entry: MockConfigEntry,
     mock_webhooks: AsyncMock,
 ) -> None:
-    """Test that removing the entry deletes the cloud webhook and the issues."""
+    """Test that removing the entry deletes the cloud webhook."""
     await _setup(hass, mock_config_entry)
-    assert _issues(hass) == {f"webhooks_unreachable_{ENTRY_ID}"}
     with (
         patch(
             "homeassistant.components.cloud.async_active_subscription",
@@ -406,7 +423,6 @@ async def test_remove_entry_cloudhook(
     ):
         await hass.config_entries.async_remove(mock_config_entry.entry_id)
     mock_delete.assert_called_once_with(hass, WEBHOOK_ID)
-    assert _issues(hass) == set()
 
 
 async def test_migrate_webhook_id(

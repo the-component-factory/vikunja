@@ -9,7 +9,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import VikunjaConfigEntry
 from .entity import VikunjaProjectEntity, async_setup_project_entities, task_due
-from .webhook import TASK_EVENT_TYPES, task_event_signal
+from .webhook import TASK_EVENT_TYPES, push_signal, task_event_signal
 
 PARALLEL_UPDATES = 0
 
@@ -21,9 +21,19 @@ async def async_setup_entry(
     entry: VikunjaConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up a task event entity for each Vikunja project."""
-    async_setup_project_entities(
-        hass, entry, async_add_entities, Platform.EVENT, VikunjaTaskEventEntity
+    """Set up a task event entity for each project once push works."""
+
+    @callback
+    def _async_setup_entities() -> None:
+        async_setup_project_entities(
+            hass, entry, async_add_entities, Platform.EVENT, VikunjaTaskEventEntity
+        )
+
+    # The platform loads before the webhooks start, so push is not known yet.
+    entry.async_on_unload(
+        async_dispatcher_connect(
+            hass, push_signal(entry.entry_id), _async_setup_entities
+        )
     )
 
 
