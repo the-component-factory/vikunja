@@ -65,6 +65,25 @@
       "wrong_account": "The API token belongs to another Vikunja user. Use a token of the same user."
     }
   },
+  "entity": {
+    "event": {
+      "task": {
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "created": "Created",
+              "updated": "Updated",
+              "completed": "Completed",
+              "deleted": "Deleted",
+              "restored": "Restored",
+              "reminder": "Reminder",
+              "overdue": "Overdue"
+            }
+          }
+        }
+      }
+    }
+  },
   "exceptions": {
     "command_failed": {
       "message": "An error occurred while sending the change to Vikunja."
