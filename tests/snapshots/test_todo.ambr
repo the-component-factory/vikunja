@@ -106,6 +106,11 @@
     'todo.john_inbox': dict({
       'items': list([
         dict({
+          'status': 'completed',
+          'summary': 'Buy milk',
+          'uid': '1',
+        }),
+        dict({
           'description': '<p>Kitchen</p>',
           'due': '2026-12-11T00:00:00-08:00',
           'status': 'needs_action',

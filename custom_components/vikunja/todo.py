@@ -64,7 +64,7 @@ def _todo_item(task: Task) -> TodoItem:
 
 
 class VikunjaTodoListEntity(CoordinatorEntity[VikunjaCoordinator], TodoListEntity):
-    """The open tasks of a Vikunja project."""
+    """The open and recently done tasks of a Vikunja project."""
 
     _attr_has_entity_name = True
     _attr_supported_features = (
@@ -105,7 +105,7 @@ class VikunjaTodoListEntity(CoordinatorEntity[VikunjaCoordinator], TodoListEntit
 
     @property
     def todo_items(self) -> list[TodoItem] | None:
-        """Return the open tasks of the project."""
+        """Return the open and recently done tasks of the project."""
         if project_data := self.coordinator.data.get(self.project_id):
             return [_todo_item(task) for task in project_data.tasks.values()]
         return None

@@ -1,6 +1,6 @@
 """Tests for the Vikunja integration setup."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 from aiovikunja import VikunjaAuthenticationError, VikunjaConnectionError
@@ -27,6 +27,19 @@ async def test_setup_and_unload(
 
     await hass.config_entries.async_unload(mock_config_entry.entry_id)
     assert mock_config_entry.state is ConfigEntryState.NOT_LOADED
+
+
+@pytest.mark.freeze_time("2026-12-08T12:00:00+00:00")
+async def test_fetches_recently_done_tasks(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+) -> None:
+    """Test that the open tasks and the tasks done in the last 7 days load."""
+    await setup_integration(hass, mock_config_entry)
+    mock_vikunja_client.get_tasks.assert_called_with(
+        done=False, done_since=datetime(2026, 12, 1, 12, tzinfo=UTC)
+    )
 
 
 @pytest.mark.usefixtures("mock_vikunja_client")

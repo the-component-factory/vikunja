@@ -48,6 +48,23 @@
         }),
         'tasks': list([
           dict({
+            'created': '2026-12-08T11:28:03+01:00',
+            'description': '',
+            'done': True,
+            'done_at': '2026-12-08T11:28:03+01:00',
+            'due_date': None,
+            'end_date': None,
+            'id': 1,
+            'identifier': '#1',
+            'index': 1,
+            'position': 0.0,
+            'priority': 0,
+            'project_id': 1,
+            'start_date': None,
+            'title': '**REDACTED**',
+            'updated': '2026-12-08T11:28:03+01:00',
+          }),
+          dict({
             'created': '2026-12-08T11:28:19+01:00',
             'description': '**REDACTED**',
             'done': False,
