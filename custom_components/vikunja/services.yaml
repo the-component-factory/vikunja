@@ -85,6 +85,23 @@ get_tasks:
       integration: vikunja
       domain: todo
 
+move_to_bucket:
+  target:
+    entity:
+      integration: vikunja
+      domain: todo
+  fields:
+    item:
+      required: true
+      example: "Replace the filter of the air purifier"
+      selector:
+        text:
+    bucket:
+      required: true
+      example: "Doing"
+      selector:
+        text:
+
 update_task:
   target:
     entity:

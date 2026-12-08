@@ -283,6 +283,45 @@ class VikunjaTodoListEntity(VikunjaProjectEntity, TodoListEntity):
                 translation_domain=DOMAIN, translation_key="command_failed"
             ) from err
 
+    async def async_move_to_bucket(self, *, item: str, bucket: str) -> None:
+        """Move a task to a bucket of the kanban view of its project."""
+        task = self._find_task(item)
+        # In a saved filter, the task is in the kanban view of its own project.
+        project_data = self.coordinator.data.get(task.project_id)
+        if project_data is None or (view := project_data.project.kanban_view) is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="no_kanban_view"
+            )
+        client = self.coordinator.client
+        try:
+            buckets = await client.get_buckets(task.project_id, view.id)
+            target = next(
+                (
+                    candidate
+                    for candidate in buckets
+                    if candidate.title.casefold() == bucket.casefold()
+                ),
+                None,
+            )
+            if target is None:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key="bucket_not_found",
+                    translation_placeholders={
+                        "bucket": bucket,
+                        "buckets": ", ".join(candidate.title for candidate in buckets),
+                    },
+                )
+            await client.move_task_to_bucket(
+                task.project_id, view.id, target.id, task.id
+            )
+        except VikunjaError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="command_failed"
+            ) from err
+        # A move to the done bucket marks the task as done.
+        await self.coordinator.async_request_refresh()
+
     def _find_task(self, item: str) -> Task:
         """Return the task with this ID or title, like the todo actions do."""
         if project_data := self.project_data:

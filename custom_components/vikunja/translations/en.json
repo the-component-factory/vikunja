@@ -95,11 +95,17 @@
     }
   },
   "exceptions": {
+    "bucket_not_found": {
+      "message": "The kanban view has no bucket {bucket}. The buckets are: {buckets}."
+    },
     "command_failed": {
       "message": "An error occurred while sending the change to Vikunja."
     },
     "invalid_auth": {
       "message": "Vikunja rejected the API token."
+    },
+    "no_kanban_view": {
+      "message": "The project of the task has no kanban view in Vikunja."
     },
     "no_list_view": {
       "message": "The project has no list view in Vikunja. Add a list view to the project to move tasks."
@@ -196,6 +202,20 @@
     "get_tasks": {
       "name": "Get tasks",
       "description": "Returns the tasks of Vikunja todo lists, with their priority, labels, assignees, reminders and repeats."
+    },
+    "move_to_bucket": {
+      "name": "Move to bucket",
+      "description": "Moves a Vikunja task to a bucket of the kanban view of its project.",
+      "fields": {
+        "item": {
+          "name": "Task",
+          "description": "The ID or the title of the task."
+        },
+        "bucket": {
+          "name": "Bucket",
+          "description": "The title of the bucket. A move to the done bucket marks the task as done."
+        }
+      }
     },
     "update_task": {
       "name": "Update task",

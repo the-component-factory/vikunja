@@ -1,9 +1,10 @@
 """Tests for the Vikunja actions."""
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 from unittest.mock import AsyncMock
 
-from aiovikunja import Label, RepeatMode, Task, TaskPriority, User, VikunjaError
+from aiovikunja import Bucket, Label, RepeatMode, Task, TaskPriority, User, VikunjaError
 from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -16,7 +17,7 @@ from syrupy.assertion import SnapshotAssertion
 from custom_components.vikunja.const import DOMAIN
 
 from . import setup_integration
-from .conftest import load_tasks
+from .conftest import load_projects, load_tasks
 
 INBOX = "todo.john_inbox"
 GROCERIES = "todo.john_groceries"
@@ -380,3 +381,93 @@ async def test_assignee_not_found(
     assert exc_info.value.translation_key == "user_not_found"
     mock_vikunja_client.create_task.assert_not_called()
     mock_vikunja_client.update_task.assert_not_called()
+
+
+BUCKETS = [
+    Bucket(id=1, title="To-Do", project_view_id=12, position=100),
+    Bucket(id=2, title="Doing", project_view_id=12, position=200),
+]
+
+
+async def test_move_to_bucket(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+) -> None:
+    """Test moving a task of a saved filter in the kanban view of its project."""
+    mock_vikunja_client.get_buckets.return_value = BUCKETS
+    await setup_integration(hass, mock_config_entry)
+    await hass.services.async_call(
+        DOMAIN,
+        "move_to_bucket",
+        {"item": "Bread", "bucket": "doing"},
+        target={ATTR_ENTITY_ID: "todo.john_my_open_tasks"},
+        blocking=True,
+    )
+    mock_vikunja_client.get_buckets.assert_called_once_with(2, 12)
+    mock_vikunja_client.move_task_to_bucket.assert_called_once_with(2, 12, 2, 5)
+
+
+async def test_move_to_unknown_bucket(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+) -> None:
+    """Test a bucket that the kanban view does not have."""
+    mock_vikunja_client.get_buckets.return_value = BUCKETS
+    await setup_integration(hass, mock_config_entry)
+    with pytest.raises(ServiceValidationError) as exc_info:
+        await hass.services.async_call(
+            DOMAIN,
+            "move_to_bucket",
+            {"item": "Bread", "bucket": "Done"},
+            target={ATTR_ENTITY_ID: GROCERIES},
+            blocking=True,
+        )
+    assert exc_info.value.translation_key == "bucket_not_found"
+    assert exc_info.value.translation_placeholders == {
+        "bucket": "Done",
+        "buckets": "To-Do, Doing",
+    }
+    mock_vikunja_client.move_task_to_bucket.assert_not_called()
+
+
+async def test_move_without_kanban_view(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+) -> None:
+    """Test a project without a kanban view."""
+    mock_vikunja_client.get_projects.return_value = [
+        replace(project, views=[]) for project in load_projects()
+    ]
+    await setup_integration(hass, mock_config_entry)
+    with pytest.raises(ServiceValidationError) as exc_info:
+        await hass.services.async_call(
+            DOMAIN,
+            "move_to_bucket",
+            {"item": "Bread", "bucket": "Doing"},
+            target={ATTR_ENTITY_ID: GROCERIES},
+            blocking=True,
+        )
+    assert exc_info.value.translation_key == "no_kanban_view"
+    mock_vikunja_client.get_buckets.assert_not_called()
+
+
+async def test_move_to_bucket_error(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+) -> None:
+    """Test an error of Vikunja."""
+    mock_vikunja_client.get_buckets.side_effect = VikunjaError
+    await setup_integration(hass, mock_config_entry)
+    with pytest.raises(HomeAssistantError) as exc_info:
+        await hass.services.async_call(
+            DOMAIN,
+            "move_to_bucket",
+            {"item": "Bread", "bucket": "Doing"},
+            target={ATTR_ENTITY_ID: GROCERIES},
+            blocking=True,
+        )
+    assert exc_info.value.translation_key == "command_failed"

@@ -24,6 +24,9 @@
     "get_tasks": {
       "service": "mdi:format-list-checks"
     },
+    "move_to_bucket": {
+      "service": "mdi:view-column-outline"
+    },
     "update_task": {
       "service": "mdi:checkbox-marked-circle-outline"
     }
