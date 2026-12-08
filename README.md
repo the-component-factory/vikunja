@@ -34,7 +34,7 @@ Creates a task in the project of a Vikunja todo list. It has the fields of the *
 
 The API token needs the **labels** permissions read_all and create, and the **tasks_labels** permission create, to add labels.
 
-The integration polls Vikunja every minute. Home Assistant adds a todo list for a new project, and removes the todo list of a project that you delete or archive. When you rename a project, the todo list gets the new name.
+The integration polls Vikunja every minute. It also adds a webhook to each project in Vikunja, so that a change shows at once. See [Webhooks](#webhooks). Home Assistant adds a todo list for a new project, and removes the todo list of a project that you delete or archive. When you rename a project, the todo list gets the new name.
 
 ## Installation
 
@@ -59,6 +59,8 @@ The integration uses an API token of a Vikunja user. To create one:
    - **other**: user.
 3. Copy the token. Vikunja shows it only once.
 
+For [webhooks](#webhooks), also give the token the **projects_webhooks** permissions read_all, create and delete.
+
 You can set an expiry date. Home Assistant asks for a new token when the token expires.
 
 Then go to **Settings** > **Devices & services** > **Add integration** and select **Vikunja**. Enter:
@@ -70,6 +72,23 @@ Then go to **Settings** > **Devices & services** > **Add integration** and selec
 To add the projects of more users, add the integration again with a token of each user.
 
 To change the URL later, go to **Settings** > **Devices & services**, select **Vikunja**, select the three dots next to the entry, and then select **Reconfigure**.
+
+## Webhooks
+
+The integration adds a webhook to each top-level project in Vikunja. The webhook of a project also sends the changes of its child projects. When you remove the integration, it deletes its webhooks again.
+
+The webhook URL is the cloud webhook URL when Home Assistant Cloud is active. Otherwise it is the URL of Home Assistant from **Settings** > **System** > **Network**.
+
+By default, Vikunja does not send webhooks to private IP addresses, such as `192.168.1.2`. To get the webhooks on a local URL, set this option in Vikunja:
+
+```yaml
+outgoingrequests:
+  allownonroutableips: true
+```
+
+Or set the environment variable `VIKUNJA_OUTGOINGREQUESTS_ALLOWNONROUTABLEIPS=true`. Then restart Vikunja.
+
+Without webhooks, changes in Vikunja show in Home Assistant after the next poll, within a minute. Changes from Home Assistant show at once.
 
 ## Supported versions
 

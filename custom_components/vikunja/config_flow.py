@@ -9,8 +9,14 @@ from aiovikunja import (
     VikunjaConnectionError,
     VikunjaError,
 )
+from homeassistant.components import webhook
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
-from homeassistant.const import CONF_API_TOKEN, CONF_URL, CONF_VERIFY_SSL
+from homeassistant.const import (
+    CONF_API_TOKEN,
+    CONF_URL,
+    CONF_VERIFY_SSL,
+    CONF_WEBHOOK_ID,
+)
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers.selector import (
     TextSelector,
@@ -52,6 +58,8 @@ STEP_REAUTH_DATA_SCHEMA = probatio.Schema(
 
 class VikunjaConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Vikunja."""
+
+    MINOR_VERSION = 2
 
     async def _async_validate(
         self, data: Mapping[str, Any]
@@ -95,7 +103,11 @@ class VikunjaConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
                 return self.async_create_entry(
                     title=user.name or user.username,
-                    data={**data, CONF_USER_ID: user.id},
+                    data={
+                        **data,
+                        CONF_USER_ID: user.id,
+                        CONF_WEBHOOK_ID: webhook.async_generate_id(),
+                    },
                 )
 
         return self.async_show_form(

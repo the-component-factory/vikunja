@@ -1,6 +1,6 @@
 """Tests for the Vikunja config flow."""
 
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from aiovikunja import (
     User,
@@ -9,7 +9,12 @@ from aiovikunja import (
     VikunjaError,
 )
 from homeassistant.config_entries import SOURCE_USER
-from homeassistant.const import CONF_API_TOKEN, CONF_URL, CONF_VERIFY_SSL
+from homeassistant.const import (
+    CONF_API_TOKEN,
+    CONF_URL,
+    CONF_VERIFY_SSL,
+    CONF_WEBHOOK_ID,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 import pytest
@@ -18,7 +23,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from custom_components.vikunja.const import CONF_ADVANCED_SETTINGS, CONF_USER_ID, DOMAIN
 
 from . import setup_integration
-from .conftest import URL
+from .conftest import URL, WEBHOOK_ID
 
 USER_INPUT = {
     CONF_URL: URL,
@@ -37,9 +42,13 @@ async def test_full_flow(hass: HomeAssistant) -> None:
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {}
 
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], USER_INPUT
-    )
+    with patch(
+        "custom_components.vikunja.config_flow.webhook.async_generate_id",
+        return_value=WEBHOOK_ID,
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], USER_INPUT
+        )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "John"
     assert result["data"] == {
@@ -47,6 +56,7 @@ async def test_full_flow(hass: HomeAssistant) -> None:
         CONF_API_TOKEN: "tk_my-api-token",
         CONF_VERIFY_SSL: False,
         CONF_USER_ID: 1,
+        CONF_WEBHOOK_ID: WEBHOOK_ID,
     }
 
 
@@ -223,6 +233,7 @@ async def test_reconfigure_flow(
         CONF_API_TOKEN: "tk_my-api-token",
         CONF_VERIFY_SSL: False,
         CONF_USER_ID: 1,
+        CONF_WEBHOOK_ID: WEBHOOK_ID,
     }
 
 

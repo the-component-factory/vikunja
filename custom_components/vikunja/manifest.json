@@ -1,6 +1,9 @@
 {
   "domain": "vikunja",
   "name": "Vikunja",
+  "after_dependencies": [
+    "cloud"
+  ],
   "categories": [
     "productivity_information.calendars_todos"
   ],
@@ -8,6 +11,9 @@
     "@joostlek"
   ],
   "config_flow": true,
+  "dependencies": [
+    "webhook"
+  ],
   "documentation": "https://github.com/the-component-factory/vikunja",
   "integration_type": "service",
   "iot_class": "local_polling",
