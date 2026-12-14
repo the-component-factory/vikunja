@@ -94,6 +94,11 @@ class VikunjaConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_API_TOKEN: user_input[CONF_API_TOKEN],
                 CONF_VERIFY_SSL: user_input[CONF_ADVANCED_SETTINGS][CONF_VERIFY_SSL],
             }
+            # The same token on the same URL is the same account, so this
+            # needs no connection to Vikunja.
+            self._async_abort_entries_match(
+                {CONF_URL: data[CONF_URL], CONF_API_TOKEN: data[CONF_API_TOKEN]}
+            )
             user, errors = await self._async_validate(data)
             if user is not None:
                 # Vikunja has no unique ID, and user IDs repeat across servers.

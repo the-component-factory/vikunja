@@ -30,6 +30,7 @@ USER_INPUT = {
     CONF_API_TOKEN: "tk_my-api-token",
     CONF_ADVANCED_SETTINGS: {CONF_VERIFY_SSL: False},
 }
+OTHER_TOKEN_INPUT = {**USER_INPUT, CONF_API_TOKEN: "tk_other-api-token"}
 OTHER_USER = User(id=2, username="jane", name="")
 
 
@@ -121,8 +122,26 @@ async def test_flow_errors(
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
-@pytest.mark.usefixtures("mock_vikunja_client")
 async def test_already_configured(
+    hass: HomeAssistant,
+    mock_vikunja_client: AsyncMock,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that the same token on the same URL aborts without a connection."""
+    mock_config_entry.add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], USER_INPUT
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    mock_vikunja_client.get_user.assert_not_called()
+
+
+@pytest.mark.usefixtures("mock_vikunja_client")
+async def test_already_configured_other_token(
     hass: HomeAssistant, mock_config_entry: MockConfigEntry
 ) -> None:
     """Test that the same user on the same URL cannot be added twice."""
@@ -131,7 +150,7 @@ async def test_already_configured(
         DOMAIN, context={"source": SOURCE_USER}
     )
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], USER_INPUT
+        result["flow_id"], OTHER_TOKEN_INPUT
     )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
@@ -150,7 +169,7 @@ async def test_other_user_same_url(
         DOMAIN, context={"source": SOURCE_USER}
     )
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], USER_INPUT
+        result["flow_id"], OTHER_TOKEN_INPUT
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_USER_ID] == 2
