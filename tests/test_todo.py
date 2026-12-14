@@ -32,7 +32,7 @@ from pytest_homeassistant.typing import WebSocketGenerator
 from syrupy.assertion import SnapshotAssertion
 
 from . import setup_integration
-from .conftest import load_projects
+from .conftest import load_filter_tasks, load_projects, load_view_tasks
 
 INBOX = "todo.john_inbox"
 GROCERIES = "todo.john_groceries"
@@ -157,25 +157,6 @@ async def test_create_item_title_only(
             id="rename_and_clear_due",
         ),
         pytest.param(
-            {ATTR_DUE_DATE: "2026-12-12"},
-            {
-                "title": "Water all plants",
-                "done": False,
-                # Naive times are in the time zone of Home Assistant.
-                "due_date": datetime(2026, 12, 12),  # noqa: DTZ001
-            },
-            id="due_date",
-        ),
-        pytest.param(
-            {ATTR_DUE_DATETIME: "2026-12-12T18:30:00"},
-            {
-                "title": "Water all plants",
-                "done": False,
-                "due_date": datetime(2026, 12, 12, 18, 30),  # noqa: DTZ001
-            },
-            id="due_datetime",
-        ),
-        pytest.param(
             {ATTR_DESCRIPTION: "Kitchen and **garden**"},
             {
                 "title": "Water all plants",
@@ -199,8 +180,6 @@ async def test_update_item(
     expected: dict[str, Any],
 ) -> None:
     """Test changing a task."""
-    if isinstance(due := expected.get("due_date"), datetime):
-        expected["due_date"] = due.replace(tzinfo=dt_util.get_default_time_zone())
     await setup_integration(hass, mock_config_entry)
     await hass.services.async_call(
         TODO_DOMAIN,
@@ -210,6 +189,47 @@ async def test_update_item(
         blocking=True,
     )
     mock_vikunja_client.update_task.assert_called_once_with(2, **expected)
+
+
+@pytest.mark.parametrize(
+    ("changes", "due"),
+    [
+        # The test adds the time zone of Home Assistant, which is not known
+        # here yet.
+        pytest.param(
+            {ATTR_DUE_DATE: "2026-12-12"},
+            datetime(2026, 12, 12),  # noqa: DTZ001
+            id="due_date",
+        ),
+        pytest.param(
+            {ATTR_DUE_DATETIME: "2026-12-12T18:30:00"},
+            datetime(2026, 12, 12, 18, 30),  # noqa: DTZ001
+            id="due_datetime",
+        ),
+    ],
+)
+async def test_update_item_due(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+    changes: dict[str, Any],
+    due: datetime,
+) -> None:
+    """Test that a due date without a time zone uses the one of Home Assistant."""
+    await setup_integration(hass, mock_config_entry)
+    await hass.services.async_call(
+        TODO_DOMAIN,
+        TodoServices.UPDATE_ITEM,
+        {ATTR_ITEM: "Water all plants", **changes},
+        target={ATTR_ENTITY_ID: INBOX},
+        blocking=True,
+    )
+    mock_vikunja_client.update_task.assert_called_once_with(
+        2,
+        title="Water all plants",
+        done=False,
+        due_date=due.replace(tzinfo=dt_util.get_default_time_zone()),
+    )
 
 
 async def test_uncomplete_item(
@@ -248,10 +268,26 @@ async def test_delete_items(
     assert mock_vikunja_client.delete_task.call_args_list == [call(3), call(4)]
 
 
+async def test_move_item_first(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """Test moving a task to the start of the list view."""
+    await setup_integration(hass, mock_config_entry)
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id(
+        {"type": "todo/item/move", "entity_id": INBOX, "uid": "3"}
+    )
+    response = await client.receive_json()
+    assert response["success"]
+    mock_vikunja_client.set_task_position.assert_called_once_with(3, 1, 2048.0)
+
+
 @pytest.mark.parametrize(
     ("uid", "previous_uid", "position"),
     [
-        pytest.param("3", None, 2048.0, id="first"),
         pytest.param("2", "4", 12288.0, id="between"),
         pytest.param("2", "3", 49152.0, id="last"),
         pytest.param("4", "1", 49152.0, id="after_done_task"),
@@ -263,37 +299,55 @@ async def test_move_item(
     mock_vikunja_client: AsyncMock,
     hass_ws_client: WebSocketGenerator,
     uid: str,
-    previous_uid: str | None,
+    previous_uid: str,
     position: float,
 ) -> None:
-    """Test moving a task in the list view."""
+    """Test moving a task after another task in the list view."""
     await setup_integration(hass, mock_config_entry)
     client = await hass_ws_client(hass)
-    message = {"type": "todo/item/move", "entity_id": INBOX, "uid": uid}
-    if previous_uid is not None:
-        message["previous_uid"] = previous_uid
-    await client.send_json_auto_id(message)
+    await client.send_json_auto_id(
+        {
+            "type": "todo/item/move",
+            "entity_id": INBOX,
+            "uid": uid,
+            "previous_uid": previous_uid,
+        }
+    )
     response = await client.receive_json()
     assert response["success"]
     mock_vikunja_client.set_task_position.assert_called_once_with(int(uid), 1, position)
 
 
-@pytest.mark.parametrize("change", ["no_list_view", "vikunja_error"])
-async def test_move_item_errors(
+async def test_move_item_no_list_view(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_vikunja_client: AsyncMock,
     hass_ws_client: WebSocketGenerator,
     snapshot: SnapshotAssertion,
-    change: str,
 ) -> None:
-    """Test that a move fails without a list view or on a Vikunja error."""
-    if change == "no_list_view":
-        mock_vikunja_client.get_projects.return_value = [
-            replace(project, views=[]) for project in load_projects()
-        ]
-    else:
-        mock_vikunja_client.set_task_position.side_effect = VikunjaError
+    """Test that a move fails for a project without a list view."""
+    mock_vikunja_client.get_projects.return_value = [
+        replace(project, views=[]) for project in load_projects()
+    ]
+    await setup_integration(hass, mock_config_entry)
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id(
+        {"type": "todo/item/move", "entity_id": INBOX, "uid": "3"}
+    )
+    response = await client.receive_json()
+    assert not response["success"]
+    assert response["error"] == snapshot
+
+
+async def test_move_item_error(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_vikunja_client: AsyncMock,
+    hass_ws_client: WebSocketGenerator,
+    snapshot: SnapshotAssertion,
+) -> None:
+    """Test that a move fails on a Vikunja error."""
+    mock_vikunja_client.set_task_position.side_effect = VikunjaError
     await setup_integration(hass, mock_config_entry)
     client = await hass_ws_client(hass)
     await client.send_json_auto_id(
@@ -373,14 +427,12 @@ async def test_project_deleted_during_update(
 ) -> None:
     """Test that a project deleted during an update does not fail the update."""
     await setup_integration(hass, mock_config_entry)
-    view_tasks = mock_vikunja_client.get_view_tasks.side_effect
-
-    def get_view_tasks(project_id: int, view_id: int) -> Any:
-        if project_id == 2:
-            raise VikunjaNotFoundError
-        return view_tasks(project_id, view_id)
-
-    mock_vikunja_client.get_view_tasks.side_effect = get_view_tasks
+    # The update fetches the views of the inbox, the groceries and the filter.
+    mock_vikunja_client.get_view_tasks.side_effect = [
+        load_view_tasks(),
+        VikunjaNotFoundError,
+        load_filter_tasks(),
+    ]
     await _poll(hass, freezer)
     assert hass.states.get(GROCERIES) is None
     assert entity_registry.async_get(GROCERIES) is None

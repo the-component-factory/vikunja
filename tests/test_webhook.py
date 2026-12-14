@@ -6,7 +6,6 @@ from datetime import timedelta
 import hashlib
 import hmac
 from http import HTTPStatus
-import logging
 from unittest.mock import AsyncMock, patch
 
 from aiohttp.hdrs import METH_POST
@@ -310,8 +309,7 @@ async def test_create_webhook_error(
         VikunjaError("Forbidden"),
     ]
     mock_webhooks.delete_project_webhook.side_effect = VikunjaError
-    with caplog.at_level(logging.DEBUG):
-        await _setup(hass, mock_config_entry)
+    await _setup(hass, mock_config_entry)
     assert mock_config_entry.state is ConfigEntryState.LOADED
     assert "Unable to add a webhook in Vikunja: Forbidden" in caplog.text
     assert "Unable to delete a webhook in Vikunja" in caplog.text
