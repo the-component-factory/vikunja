@@ -182,15 +182,15 @@
     }),
   })
 # ---
-# name: test_move_item_errors[no_list_view]
-  dict({
-    'code': 'failed',
-    'message': 'The project has no list view in Vikunja. Add a list view to the project to move tasks',
-  })
-# ---
-# name: test_move_item_errors[vikunja_error]
+# name: test_move_item_error
   dict({
     'code': 'failed',
     'message': 'An error occurred while sending the change to Vikunja',
+  })
+# ---
+# name: test_move_item_no_list_view
+  dict({
+    'code': 'failed',
+    'message': 'The project has no list view in Vikunja. Add a list view to the project to move tasks',
   })
 # ---
