@@ -22,7 +22,7 @@ async def async_setup_entry(
 ) -> None:
     """Set up a calendar for each Vikunja project."""
     async_setup_project_entities(
-        hass, entry, async_add_entities, Platform.CALENDAR, VikunjaCalendarEntity
+        entry, async_add_entities, Platform.CALENDAR, VikunjaCalendarEntity
     )
 
 

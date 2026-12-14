@@ -49,7 +49,6 @@ async def async_setup_entry(
 ) -> None:
     """Set up a todo list for each Vikunja project."""
     async_setup_project_entities(
-        hass,
         entry,
         async_add_entities,
         Platform.TODO,
