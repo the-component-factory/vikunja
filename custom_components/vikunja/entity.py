@@ -5,7 +5,7 @@ from datetime import date, datetime, time
 
 from aiovikunja import Task
 from homeassistant.const import CONF_URL, Platform
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity import Entity
@@ -76,8 +76,7 @@ class VikunjaProjectEntity(VikunjaEntity):
         return self.coordinator.data.get(self.project_id)
 
 
-def async_setup_project_entities(  # noqa: PLR0913
-    hass: HomeAssistant,
+def async_setup_project_entities(
     entry: VikunjaConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
     platform: Platform,
@@ -91,7 +90,7 @@ def async_setup_project_entities(  # noqa: PLR0913
     favorites.
     """
     coordinator = entry.runtime_data.coordinator
-    entity_registry = er.async_get(hass)
+    entity_registry = er.async_get(coordinator.hass)
     known_projects: set[int] = set()
 
     @callback

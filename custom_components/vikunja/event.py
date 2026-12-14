@@ -26,7 +26,7 @@ async def async_setup_entry(
     @callback
     def _async_setup_entities() -> None:
         async_setup_project_entities(
-            hass, entry, async_add_entities, Platform.EVENT, VikunjaTaskEventEntity
+            entry, async_add_entities, Platform.EVENT, VikunjaTaskEventEntity
         )
 
     # The platform loads before the webhooks start, so push is not known yet.
