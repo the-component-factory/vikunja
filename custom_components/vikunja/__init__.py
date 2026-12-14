@@ -49,7 +49,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: VikunjaConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: VikunjaConfigEntry) -> None:
     """Set up Vikunja from a config entry."""
     client = create_client(hass, entry.data)
     coordinator = VikunjaCoordinator(hass, entry, client)
@@ -62,12 +62,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: VikunjaConfigEntry) -> b
     entry.runtime_data = VikunjaData(coordinator, notifications, webhooks)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await webhooks.async_setup()
-    return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: VikunjaConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: VikunjaConfigEntry) -> None:
     """Unload a config entry."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    await hass.config_entries.async_unload_platforms_or_raise(entry, PLATFORMS)
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: VikunjaConfigEntry) -> None:
@@ -78,7 +77,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: VikunjaConfigEntry) -> 
             await cloud.async_delete_cloudhook(hass, entry.data[CONF_WEBHOOK_ID])
 
 
-async def async_migrate_entry(hass: HomeAssistant, entry: VikunjaConfigEntry) -> bool:
+async def async_migrate_entry(hass: HomeAssistant, entry: VikunjaConfigEntry) -> None:
     """Migrate an old config entry."""
     if entry.minor_version < 2:
         hass.config_entries.async_update_entry(
@@ -86,4 +85,3 @@ async def async_migrate_entry(hass: HomeAssistant, entry: VikunjaConfigEntry) ->
             data={**entry.data, CONF_WEBHOOK_ID: async_generate_id()},
             minor_version=2,
         )
-    return True
