@@ -6,11 +6,13 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.const import CONF_API_TOKEN, CONF_URL, CONF_WEBHOOK_ID
 from homeassistant.core import HomeAssistant
 
+from .const import CONF_USER_ID
 from .coordinator import VikunjaConfigEntry
 
 TO_REDACT = {
     CONF_API_TOKEN,
     CONF_URL,
+    CONF_USER_ID,
     CONF_WEBHOOK_ID,
     "description",
     "name",

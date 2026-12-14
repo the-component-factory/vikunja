@@ -4,7 +4,7 @@
     'entry_data': dict({
       'api_token': '**REDACTED**',
       'url': '**REDACTED**',
-      'user_id': 1,
+      'user_id': '**REDACTED**',
       'verify_ssl': True,
       'webhook_id': '**REDACTED**',
     }),
