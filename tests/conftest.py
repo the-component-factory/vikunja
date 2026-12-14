@@ -4,7 +4,6 @@ from collections.abc import Generator
 import hashlib
 import hmac
 import json
-from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -20,13 +19,12 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 from homeassistant.util.aiohttp import MockRequest
 import pytest
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, load_json_array_fixture
 
 from custom_components.vikunja.const import CONF_USER_ID, DOMAIN
 
 URL = "http://192.168.1.2:3456"
 WEBHOOK_ID = "0123456789abcdef"
-FIXTURES = Path(__file__).parent / "fixtures"
 SECRET = "my-secret"
 
 
@@ -52,14 +50,18 @@ async def post_webhook(
 
 def load_projects() -> list[Project]:
     """Return the projects from the fixture."""
-    items = json.loads((FIXTURES / "projects.json").read_text())
-    return [Project.from_dict(item) for item in items]
+    return [
+        Project.from_dict(item)
+        for item in load_json_array_fixture("projects.json", DOMAIN)
+    ]
 
 
 def load_view_tasks() -> list[Task]:
     """Return the tasks of the list view of the inbox from the fixture."""
-    items = json.loads((FIXTURES / "view_tasks.json").read_text())
-    return [Task.from_dict(item) for item in items]
+    return [
+        Task.from_dict(item)
+        for item in load_json_array_fixture("view_tasks.json", DOMAIN)
+    ]
 
 
 def load_filter_tasks() -> list[Task]:
@@ -73,14 +75,17 @@ def load_filter_tasks() -> list[Task]:
 
 def load_notifications() -> list[Notification]:
     """Return the notifications from the fixture, of which one is not read."""
-    items = json.loads((FIXTURES / "notifications.json").read_text())
-    return [Notification.from_dict(item) for item in items]
+    return [
+        Notification.from_dict(item)
+        for item in load_json_array_fixture("notifications.json", DOMAIN)
+    ]
 
 
 def load_tasks() -> list[Task]:
     """Return the open tasks from the fixture."""
-    items = json.loads((FIXTURES / "tasks.json").read_text())
-    return [Task.from_dict(item) for item in items]
+    return [
+        Task.from_dict(item) for item in load_json_array_fixture("tasks.json", DOMAIN)
+    ]
 
 
 @pytest.fixture(autouse=True)

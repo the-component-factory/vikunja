@@ -1,7 +1,6 @@
 """Tests for the Vikunja event platform."""
 
 from datetime import timedelta
-import json
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -14,6 +13,7 @@ import pytest
 from pytest_homeassistant.common import (
     MockConfigEntry,
     async_fire_time_changed,
+    load_json_array_fixture,
     snapshot_platform,
 )
 from syrupy.assertion import SnapshotAssertion
@@ -21,14 +21,14 @@ from syrupy.assertion import SnapshotAssertion
 from custom_components.vikunja.const import DOMAIN
 
 from . import setup_integration
-from .conftest import FIXTURES, post_webhook
+from .conftest import post_webhook
 
 INBOX = "event.john_inbox"
 GROCERIES = "event.john_groceries"
 
 
 def _task(task_id: int, **changes: Any) -> dict[str, Any]:
-    tasks = json.loads((FIXTURES / "tasks.json").read_text())
+    tasks = load_json_array_fixture("tasks.json", DOMAIN)
     return next(task for task in tasks if task["id"] == task_id) | changes
 
 
