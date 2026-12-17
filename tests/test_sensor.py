@@ -104,7 +104,15 @@ async def test_notifications_auth_error(
     mock_config_entry: MockConfigEntry,
     mock_vikunja_client: AsyncMock,
 ) -> None:
-    """Test that a rejected token starts a reauthentication."""
+    """Test that a token without the notifications permission works.
+
+    Vikunja answers 401 for a missing permission, like for a token that is
+    not valid.
+    """
     mock_vikunja_client.get_notifications.side_effect = VikunjaAuthenticationError
     await setup_integration(hass, mock_config_entry)
-    assert any(mock_config_entry.async_get_active_flows(hass, {SOURCE_REAUTH}))
+    assert mock_config_entry.state is ConfigEntryState.LOADED
+    assert not any(mock_config_entry.async_get_active_flows(hass, {SOURCE_REAUTH}))
+    state = hass.states.get(NOTIFICATIONS)
+    assert state
+    assert state.state == STATE_UNAVAILABLE
