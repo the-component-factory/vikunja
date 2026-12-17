@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "description": "Enter the URL and an API token of Vikunja. To create an API token, open Vikunja, go to Settings > API Tokens, and create a token with these permissions: projects read_all; tasks read_all, read_one, create, update and delete; other user.",
+        "description": "Enter the URL and an API token of Vikunja. To create an API token, open Vikunja, go to Settings > API Tokens, and create a token with these permissions: projects read_all; projects_views_tasks read_all; tasks read_all, read_one, create, update, delete and position; other user.",
         "data": {
           "url": "URL",
           "api_token": "API token"
