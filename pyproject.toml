@@ -9,7 +9,7 @@ dev = [
     "aiohasupervisor==0.11.0",
     "aiovikunja==1.4.0",
     "av==19.1.0",
-    "gazetteer-matcher==1.1.0",
+    "gazetteer-matcher==1.2.0",
     "ha-ffmpeg==3.2.2",
     "hassil==3.13.1",
     "home-assistant-intents==2026.12.1",
