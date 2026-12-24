@@ -16,7 +16,7 @@ dev = [
     "mutagen==1.48.1",
     "mypy==2.5.0",
     "numpy==2.5.5",
-    "openai==3.26.0",
+    "openai==3.76.1",
     "pymicro-vad==1.0.2",
     "pyspeex-noise==1.0.2",
     "pytest-cov==7.1.0",
