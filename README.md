@@ -123,7 +123,8 @@ The integration uses an API token of a Vikunja user. To create one:
 1. Open Vikunja and go to **Settings** > **API Tokens**.
 2. Create a token. Give it these permissions:
    - **projects**: read_all.
-   - **tasks**: read_all, read_one, create, update and delete.
+   - **projects_views_tasks**: read_all, to read the order of the tasks.
+   - **tasks**: read_all, read_one, create, update, delete and position.
    - **other**: user.
 3. Copy the token. Vikunja shows it only once.
 
