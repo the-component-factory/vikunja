@@ -149,7 +149,9 @@ class VikunjaNotificationCoordinator(DataUpdateCoordinator[list[Notification]]):
     """Poll the notifications of the Vikunja user.
 
     A separate coordinator keeps the todo lists working for an API token
-    without the notifications permission.
+    without the notifications permission. Vikunja answers 401 for a missing
+    permission, so a rejected request only makes the sensor unavailable. The
+    todo coordinator starts the reauthentication for a token that is not valid.
     """
 
     config_entry: VikunjaConfigEntry
@@ -170,10 +172,6 @@ class VikunjaNotificationCoordinator(DataUpdateCoordinator[list[Notification]]):
     async def _async_update_data(self) -> list[Notification]:
         try:
             return await self.client.get_notifications()
-        except VikunjaAuthenticationError as err:
-            raise ConfigEntryAuthFailed(
-                translation_domain=DOMAIN, translation_key="invalid_auth"
-            ) from err
         except VikunjaError as err:
             raise UpdateFailed(
                 translation_domain=DOMAIN, translation_key="update_failed"
