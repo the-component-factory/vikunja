@@ -21,7 +21,7 @@ dev = [
     "pyspeex-noise==1.0.2",
     "pytest-cov==7.1.0",
     "pytest-homeassistant==2026.12.4",
-    "pyturbojpeg==1.8.3",
+    "pyturbojpeg==2.6.1",
     "ruff==0.17.8",
 ]
 
